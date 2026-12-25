@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Warpath
+## Notes: Personal PvP rank and gear route: what to buy, in what order, at which rank - with tooltips and try-on.
+## Author: Curtis
+## Version: 0.1.0
+## SavedVariablesPerCharacter: WarpathDB
+## IconTexture: Interface\Icons\INV_BannerPVP_01
+## AddonCompartmentFunc: Warpath_OnCompartmentClick
+
+Data.lua
+Core.lua
+UI.lua
