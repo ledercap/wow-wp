@@ -444,6 +444,10 @@ function ns:ScanMerchant()
     for i = 1, GetMerchantNumItems() or 0 do
         local info = C_MerchantFrame.GetItemInfo(i)
         local id = GetMerchantItemID and GetMerchantItemID(i)
+        if not id and GetMerchantItemLink then
+            local link = GetMerchantItemLink(i)
+            id = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        end
         local name = info and info.name
         local step = stepForMerchantItem(id, name)
         if step then
