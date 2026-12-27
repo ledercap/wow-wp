@@ -29,6 +29,8 @@ function ns.IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) or false
 end
 
+local GAME_RP = 62.5   -- 100 win / 25 loss at a 50% win rate, until real matches are logged
+
 local function num(v)
     if v == nil or ns.IsSecret(v) then return nil end
     return tonumber(v)
@@ -179,14 +181,145 @@ function ns:ReadState()
     end
     S.rankTotal = (D.ranks[S.rank] and D.ranks[S.rank].total or 0) + (S.rankInto or 0)
     S.levelCap = D.LevelRankCap(S.level)
+    local DT = C_DateAndTime
+    local okReset, left = pcall(function() return DT and DT.GetSecondsUntilWeeklyReset and DT.GetSecondsUntilWeeklyReset() end)
+    S.resetIn = okReset and num(left) or nil
+    self:TrackWeek()
+end
+
+-- ---------------------------------------------------------------------
+-- Weekly ledger: what was EARNED this reset week (spending is ignored),
+-- plus per-match averages so "room left" can be turned into games.
+-- ---------------------------------------------------------------------
+local function newWeek(key)
+    return { key = key, rp = 0, honor = 0, games = 0, wins = 0, marks = {} }
+end
+
+function ns:TrackWeek()
+    local S, db = self.state, ns.db
+    -- The hour of the next weekly reset identifies the week.
+    local key = S.resetIn and math.floor((time() + S.resetIn) / 3600 + 0.5) or (db.week and db.week.key) or 0
+    if not db.week or math.abs(db.week.key - key) > 2 then
+        if db.week then
+            table.insert(db.history, 1, db.week)
+            db.history[9] = nil
+        end
+        db.week = newWeek(key)
+    end
+    local week, last = db.week, db.last or {}
+    local now = { rp = S.rankKnown and S.rankTotal or last.rp, honor = S.honor or last.honor, marks = {} }
+    if last.rp and now.rp and now.rp > last.rp then week.rp = week.rp + (now.rp - last.rp) end
+    if last.honor and now.honor and now.honor > last.honor then week.honor = week.honor + (now.honor - last.honor) end
+    for mark, have in pairs(S.marks) do
+        now.marks[mark] = have
+        local before = last.marks and last.marks[mark]
+        if before and have > before then week.marks[mark] = (week.marks[mark] or 0) + (have - before) end
+    end
+    db.last = now
+end
+
+-- Called when the loading screen ends: entering a battleground opens a
+-- match record, leaving one closes it and feeds the averages.
+function ns:TrackMatch()
+    local _, kind = IsInInstance()
+    if kind == "pvp" then
+        if not self.match then
+            self:ReadState()
+            self.match = { rp = self.state.rankTotal, honor = self.state.honor }
+        end
+    elseif self.match then
+        local match = self.match
+        self.match = nil
+        C_Timer.After(4, function()
+            if InCombatLockdown() then return end
+            ns:ReadState()
+            local S, st, week = ns.state, ns.db.stats, ns.db.week
+            local rp = math.max(0, (S.rankTotal or 0) - (match.rp or S.rankTotal or 0))
+            local honor = (S.honor and match.honor) and math.max(0, S.honor - match.honor) or 0
+            st.games, st.rp, st.honor = st.games + 1, st.rp + rp, st.honor + honor
+            week.games = week.games + 1
+            if rp >= 100 then week.wins = week.wins + 1 end
+            if ns.ui then ns.ui:Refresh() end
+        end)
+    end
+end
+
+-- Everything measured against its ceiling.
+function ns:Caps()
+    local S, st = self.state, ns.db.stats
+    local c = {}
+    local levelCap, weekCap = S.levelCap or 14, S.weekCap or 14
+    c.capRank = math.min(levelCap, weekCap)
+    c.limit = levelCap <= weekCap and "level" or "season"
+    c.rpCap = D.ranks[c.capRank] and D.ranks[c.capRank].total or 0
+    c.rpRoom = math.max(0, c.rpCap - (S.rankTotal or 0))
+    c.honorRoom = S.honor and math.max(0, D.HONOR_CAP - S.honor) or nil
+    c.avgHonor = (st.games > 0 and st.honor > 0) and st.honor / st.games or nil
+    c.avgRP = (st.games >= 3 and st.rp > 0) and st.rp / st.games or GAME_RP
+    return c
+end
+
+-- The next route item a battleground reputation unlocks (lowest standing first).
+function ns:RepGoal(key)
+    local have = self.state.rep[key] and self.state.rep[key].standing or 4
+    local best
+    for _, phase in ipairs(D.phases) do
+        for _, step in ipairs(phase.steps) do
+            if step.rep and step.rep[1] == key and step.rep[2] > have and (not best or step.rep[2] < best.rep[2]) then
+                local status = self:Evaluate(step).status
+                if status ~= "done" and status ~= "out" then best = step end
+            end
+        end
+    end
+    return best
+end
+
+-- Marks the unbought, non-optional part of the route still costs.
+function ns:MarksNeeded(key)
+    local total, parts = 0, {}
+    for _, phase in ipairs(D.phases) do
+        for _, step in ipairs(phase.steps) do
+            local count = step.kind == "item" and not step.optional and step.marks and step.marks[key]
+            if count and self:Evaluate(step).status ~= "done" then
+                total = total + count
+                parts[#parts + 1] = ("%s %d"):format(step.slot:lower(), count)
+            end
+        end
+    end
+    return total, table.concat(parts, ", ")
+end
+
+-- Which battleground is worth the next queue, and why.
+function ns:BestQueue()
+    local S, caps = self.state, self:Caps()
+    local best, bestScore, bestWhy
+    for _, key in ipairs({ "ab", "di", "wsg", "av" }) do
+        if key ~= "av" or S.level >= 51 then
+            local why, score = {}, 0
+            local have = S.marks[key] or 0
+            if have <= D.MARK_CAP - 3 then
+                score = score + 2
+                why[#why + 1] = ("marks %d/%d"):format(have, D.MARK_CAP)
+            else
+                why[#why + 1] = ("marks FULL %d/%d - turn in 3 first"):format(have, D.MARK_CAP)
+            end
+            local goal = self:RepGoal(key)
+            if goal and not goal.optional then
+                score = score + 2
+                why[#why + 1] = ("%s for %s"):format(D.STANDING[goal.rep[2]], goal.name)
+            end
+            if key ~= "av" and caps.rpRoom > 0 then score = score + 1 end
+            if key == "di" and goal then score = score + 0.5 end   -- 150 reputation per turn-in
+            if not best or score > bestScore then best, bestScore, bestWhy = key, score, table.concat(why, "; ") end
+        end
+    end
+    return best, bestWhy
 end
 
 -- ---------------------------------------------------------------------
 -- Scoring a step against the character
 --   status: done | ready | blocked | later | out
 -- ---------------------------------------------------------------------
-local GAME_RP = 62.5   -- 100 win / 25 loss at a 50% win rate
-
 function ns:Evaluate(step)
     local S = self.state
     local need = {}
@@ -387,6 +520,8 @@ function events.ADDON_LOADED(loaded)
     end
     WarpathDB.done = WarpathDB.done or {}
     WarpathDB.learned = WarpathDB.learned or {}
+    WarpathDB.history = WarpathDB.history or {}
+    WarpathDB.stats = WarpathDB.stats or { games = 0, rp = 0, honor = 0 }
     ns.db = WarpathDB
     index()
     applyLearned()
@@ -416,6 +551,7 @@ events.MAJOR_FACTION_RENOWN_LEVEL_CHANGED = refresh
 events.PLAYER_PVP_RANK_CHANGED = refresh
 events.QUEST_LOG_UPDATE = refresh
 events.PLAYER_REGEN_ENABLED = refresh
+events.PLAYER_ENTERING_WORLD = function() ns:TrackMatch() end
 events.GET_ITEM_INFO_RECEIVED = function(id) if byID[id] then ns:Refresh() end end
 events.MERCHANT_SHOW = function() ns.scanAnnounced = false; C_Timer.After(0.5, function() ns:ScanMerchant() end) end
 events.MERCHANT_UPDATE = function() ns:ScanMerchant() end
@@ -460,6 +596,21 @@ commands.vendors = function()
         ns:Print(("|cffffffff%s|r - %s, %s %.1f, %.1f"):format(v.name, v.sells, v.zone, v.x, v.y))
     end
 end
+commands.week = function() ns.ui:Show("week") end
+commands.route = function() ns.ui:Show("route") end
+commands.caps = function()
+    ns:ReadState()
+    local S, c, week = ns.state, ns:Caps(), ns.db.week
+    ns:Print(("rank points %s / %s (Rank %d ceiling, %s) - %s left, about %d games"):format(
+        ns.Comma(S.rankTotal or 0), ns.Comma(c.rpCap), c.capRank, c.limit == "level" and "your level" or "season week",
+        ns.Comma(c.rpRoom), math.ceil(c.rpRoom / c.avgRP)))
+    ns:Print(S.honor and ("honor %s / %s - room for %s more (no weekly limit)"):format(
+        ns.Comma(S.honor), ns.Comma(D.HONOR_CAP), ns.Comma(c.honorRoom)) or "honor unknown - open a PvP vendor once")
+    local marks = {}
+    for _, key in ipairs(D.markOrder) do marks[#marks + 1] = ("%s %d/%d"):format(D.marks[key].short, S.marks[key] or 0, D.MARK_CAP) end
+    ns:Print("marks " .. table.concat(marks, ", ") .. (" - this week: +%s RP, +%s honor, %d games"):format(
+        ns.Comma(week.rp), ns.Comma(week.honor), week.games))
+end
 commands.status = function()
     ns:ReadState()
     local S = ns.state
@@ -471,7 +622,7 @@ commands.status = function()
         tostring(ns.db.honorCurrency or "not learned"), S.rankKnown and "ok" or "NOT readable"))
 end
 commands.help = function()
-    ns:Print("commands: |cffff7d0a/wp|r toggle - next - vendors - status - honor N - scale N - greet - reset")
+    ns:Print("commands: |cffff7d0a/wp|r toggle - week - route - caps - next - vendors - status - honor N - scale N - greet - reset")
     ns:Print("rows: hover = tooltip, click = try on, shift-click = link in chat, right-click = mark done")
 end
 

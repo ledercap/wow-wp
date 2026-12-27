@@ -109,7 +109,28 @@ end
 -- ---------------------------------------------------------------------
 -- Rows
 -- ---------------------------------------------------------------------
+local function setWaypoint(place)
+    local ok = pcall(function()
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(place.map, place.x / 100, place.y / 100))
+        C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+    end)
+    ns:Print(("%s: %s %.1f, %.1f%s"):format(place.name, place.zone, place.x, place.y,
+        ok and " - map pin set (open your map)." or " - couldn't place a pin here; use the coordinates."))
+end
+
+local function infoEnter(row)
+    local info = row.info
+    row.hover:Show()
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(info.title, 1, 0.82, 0, true)
+    if info.sub and info.sub ~= "" then GameTooltip:AddLine(info.sub, 1, 1, 1, true) end
+    for _, text in ipairs(info.tip or {}) do GameTooltip:AddLine(text, 0.6, 0.8, 1, true) end
+    if info.place then GameTooltip:AddLine("Click: put a pin on your map", 0.5, 0.5, 0.5) end
+    GameTooltip:Show()
+end
+
 local function rowEnter(row)
+    if row.info then return infoEnter(row) end
     local step = row.step
     if not step then return end
     row.hover:Show()
@@ -149,6 +170,10 @@ local function rowLeave(row)
 end
 
 local function rowClick(row, button)
+    if row.info then
+        if row.info.place then setWaypoint(row.info.place) end
+        return
+    end
     local step = row.step
     if not step then return end
     if button == "RightButton" then
@@ -210,8 +235,34 @@ function U:Row(i)
     return row
 end
 
+local INFO_H = 46
+
+-- A free-form line of the "This week" view: { title, sub, status, icon, tip, place, good/bad }.
+local function fillInfo(row, info)
+    row.step, row.result, row.info = nil, nil, info
+    row:EnableMouse(true)
+    row:SetHeight(INFO_H)
+    row:SetAlpha(1)
+    row.icon:Show()
+    row.icon:SetTexture(info.icon or QUESTION_MARK)
+    row.title:ClearAllPoints()
+    row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 4)
+    row.title:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+    row.title:SetText("|cffffffff" .. info.title .. "|r")
+    row.sub:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+    row.sub:SetWordWrap(true)
+    row.sub:SetMaxLines(2)
+    row.sub:SetText(info.sub or "")
+    row.status:SetText(info.status or "")
+    if info.bad then
+        row.band:SetColorTexture(0.7, 0.1, 0.1, 0.25)
+    else
+        row.band:SetColorTexture(0.1, 0.6, 0.1, info.good and 0.25 or 0)
+    end
+end
+
 local function fillPhase(row, phase, current)
-    row.step, row.result = nil, nil
+    row.step, row.result, row.info = nil, nil, nil
     row.icon:Hide()
     row.status:SetText(current and "|cff40ff40you are here|r" or "")
     row.title:ClearAllPoints()
@@ -230,7 +281,7 @@ end
 
 local function fillStep(row, step, n)
     local r = ns:Evaluate(step)
-    row.step, row.result = step, r
+    row.step, row.result, row.info = step, r, nil
     row:EnableMouse(true)
     row:SetHeight(STEP_H)
     row.icon:Show()
@@ -375,6 +426,18 @@ function U:Create()
     title:SetPoint("TOPLEFT", 12, -10)
     title:SetText(("|cffff7d0aWarpath|r  -  %s's PvP route"):format(UnitName("player") or "your"))
 
+    self.tabs = {}
+    local function tab(view, label, x)
+        local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        button:SetSize(96, 20)
+        button:SetPoint("TOPRIGHT", x, -8)
+        button:SetText(label)
+        button:SetScript("OnClick", function() ns.db.view = view; self.scroll:SetVerticalScroll(0); U:Refresh() end)
+        self.tabs[view] = button
+    end
+    tab("week", "This week", -34)
+    tab("route", "Route", -134)
+
     self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     self.rankText:SetPoint("TOPLEFT", 12, -34)
 
@@ -444,9 +507,173 @@ function U:Toggle()
     self.frame:SetShown(not self.frame:IsShown())
 end
 
+function U:Show(view)
+    if not self.frame then return end
+    ns.db.view = view
+    self.frame:Show()
+    self:Refresh()
+end
+
+local function duration(seconds)
+    local days, hours = math.floor(seconds / 86400), math.floor(seconds % 86400 / 3600)
+    return days > 0 and ("%dd %dh"):format(days, hours) or ("%dh %dm"):format(hours, math.floor(seconds % 3600 / 60))
+end
+
+local function markIcon(key)
+    return (C_Item.GetItemIconByID and C_Item.GetItemIconByID(D.marks[key].id)) or QUESTION_MARK
+end
+
+local RED, GREEN, GOLD = "|cffff5555", "|cff40ff40", "|cffffd100"
+
+-- The "This week" view: every counter against its ceiling, what to farm,
+-- how each reputation is earned, and where to go. Returns a list of
+-- { phase = {...} } and info entries for the row renderer.
+function U:WeekEntries()
+    local S, c, week = ns.state, ns:Caps(), ns.db.week
+    local out = {}
+    local function head(title, blurb) out[#out + 1] = { phase = { title = title, blurb = blurb } } end
+    local function add(info) out[#out + 1] = info end
+
+    -- 1. Caps -----------------------------------------------------------
+    head("THIS WEEK - everything against its ceiling",
+        (S.resetIn and ("Weekly reset in %s. "):format(duration(S.resetIn)) or "")
+        .. ("Earned this week: +%s rank points, +%s honor, %d matches (%d wins)."):format(
+            ns.Comma(week.rp), ns.Comma(week.honor), week.games, week.wins))
+
+    local reason = c.limit == "level"
+        and ("Rank %d is your ceiling until level %d"):format(c.capRank, D.LevelForRank(c.capRank + 1))
+        or ("Rank %d is this week's season ceiling - it rises at the reset"):format(c.capRank)
+    if c.capRank >= 14 then reason = "No ceiling left but Rank 14 itself" end
+    local games = math.ceil(c.rpRoom / c.avgRP)
+    add({
+        icon = ("Interface\\PvPRankBadges\\PvPRank%02d"):format(math.max(1, math.min(14, c.capRank))),
+        title = ("Rank points  %s / %s"):format(ns.Comma(S.rankTotal or 0), ns.Comma(c.rpCap)),
+        sub = reason .. ". Points earned past it are thrown away.",
+        status = c.rpRoom > 0 and ("%s%s left|r\n~%d wins or %d games"):format(GOLD, ns.Comma(c.rpRoom), math.ceil(c.rpRoom / 100), games)
+            or (RED .. "CAPPED|r\nmore matches = honor only"),
+        bad = c.rpRoom == 0,
+        tip = { "Win 100 / loss 25 rank points in Warsong Gulch, Arathi Basin and Darkspear Islands. Alterac Valley gives none.",
+                "The season ceiling this week is Rank " .. tostring(S.weekCap or "?") .. "; level gates are 3 (below 40), 5 (below 50), 7 (below 60)." },
+    })
+
+    if S.honor then
+        local perGame = c.avgHonor and ("~%d matches at your %s per match"):format(math.ceil(c.honorRoom / c.avgHonor), ns.Comma(c.avgHonor))
+            or "per-match average appears after your next battleground"
+        add({
+            icon = "Interface\\Icons\\INV_BannerPVP_01",
+            title = ("Honor  %s / %s"):format(ns.Comma(S.honor), ns.Comma(D.HONOR_CAP)),
+            sub = "Honor has NO weekly limit - only this purse. Anything past 25,000 is lost, so spend before you fill it.",
+            status = c.honorRoom > 0 and ("%s%s more fits|r\n%s"):format(GREEN, ns.Comma(c.honorRoom), perGame) or (RED .. "FULL - spend or stop|r"),
+            bad = c.honorRoom == 0,
+        })
+    else
+        add({ icon = "Interface\\Icons\\INV_BannerPVP_01", title = "Honor  ?", status = RED .. "unknown|r",
+              sub = "The game hasn't told me your honor yet. Open any PvP vendor once (Hall of Legends), or type /wp honor 12345." })
+    end
+
+    for _, key in ipairs(D.markOrder) do
+        if key ~= "av" or S.level >= 51 then
+            local have = S.marks[key] or 0
+            local room = D.MARK_CAP - have
+            local needed, parts = ns:MarksNeeded(key)
+            local status
+            if room <= 0 then
+                status = RED .. "FULL|r\nturn in 3 before you queue"
+            elseif room < 3 then
+                status = ("%sroom for %d|r\na win (3) overflows - turn in 3"):format(RED, room)
+            else
+                status = ("%sroom for %d|r\n%d wins before full"):format(GREEN, room, math.floor(room / 3))
+            end
+            add({
+                icon = markIcon(key),
+                title = ("%s marks  %d / %d"):format(D.repSources[key].bg, have, D.MARK_CAP),
+                sub = (needed > 0 and ("Route still needs %d: %s. "):format(needed, parts) or "Nothing left on the route needs these. ")
+                    .. ("This week +%d."):format(week.marks[key] or 0),
+                status = status, bad = room < 3,
+                tip = { "3 marks per win, 1 per loss. Spare marks: 3 at the Horde Warbringer = reputation" .. (S.level < 50 and " and XP." or ".") },
+            })
+        end
+    end
+
+    -- 2. What to farm ---------------------------------------------------
+    head("WHAT TO FARM NOW", "Worked out from the caps above and the next items on your route.")
+    local best, why = ns:BestQueue()
+    if best then
+        add({ icon = markIcon(best), good = true,
+              title = "Queue " .. D.repSources[best].bg,
+              sub = why, status = GREEN .. "best queue now|r",
+              tip = D.repSources[best].lines })
+    end
+    for _, key in ipairs(D.markOrder) do
+        local have = S.marks[key] or 0
+        if have > D.MARK_CAP - 3 and (key ~= "av" or S.level >= 58) then
+            add({ icon = markIcon(key), bad = true, place = D.vendors[1],
+                  title = ("Turn in 3 %s marks at the Horde Warbringer"):format(D.marks[key].short),
+                  sub = ("You hold %d of %d: the next win would waste marks. 3 marks = +%d %s reputation%s."):format(
+                      have, D.MARK_CAP, D.repSources[key].turnin, D.reps[key].short, S.level < 50 and " and XP" or ""),
+                  status = GOLD .. "do before queueing|r" })
+        end
+    end
+    if c.rpRoom == 0 and c.limit == "level" then
+        add({ icon = "Interface\\Icons\\INV_Misc_Note_01", bad = true,
+              title = ("Level to %d - your rank points are being wasted"):format(D.LevelForRank(c.capRank + 1)),
+              sub = "Battlegrounds now only pay honor and marks. Mark turn-ins give XP at 40-49; otherwise quest or run Zul'Farrak.",
+              status = GOLD .. "rank is stuck|r" })
+    elseif c.rpRoom > 0 and c.rpRoom <= 300 then
+        add({ icon = "Interface\\Icons\\INV_Misc_Note_01",
+              title = ("Only %s rank points to the ceiling"):format(ns.Comma(c.rpRoom)),
+              sub = "After that, queue for honor and marks only, or switch to leveling.", status = GOLD .. "almost capped|r" })
+    end
+    if c.honorRoom and c.honorRoom < 3000 then
+        local step = ns:NextStep()
+        add({ icon = "Interface\\Icons\\INV_BannerPVP_01", bad = true, title = "Honor purse nearly full",
+              sub = (step and step.honor) and ("Spend it: " .. step.name .. " costs " .. ns.Comma(step.honor) .. ".")
+                  or "Nothing on the route costs honor right now - stop farming honor and level instead.",
+              status = GOLD .. "spend or stop|r" })
+    end
+
+    -- 3. Reputation -----------------------------------------------------
+    head("REPUTATION - what you need and how to earn it", "Hover a line for every source. Turn-ins are at the Horde Warbringer.")
+    for _, key in ipairs(D.repOrder) do
+        if key ~= "av" or S.level >= 51 then
+            local rep, source, goal = S.rep[key] or {}, D.repSources[key], ns:RepGoal(key)
+            local standing = rep.standing and (D.STANDING[rep.standing] or "Hostile") or "not met"
+            local sub, status = "Nothing left on the route needs this reputation.", "|cff888888done|r"
+            if goal then
+                local missing = rep.value and math.max(0, D.REP_TOTAL[goal.rep[2]] - rep.value) or nil
+                sub = ("%s unlocks %s%s."):format(D.STANDING[goal.rep[2]], goal.name, goal.optional and " (optional)" or "")
+                if missing then
+                    -- A match averages 2 marks (3 win / 1 loss) = two thirds of a turn-in, plus in-match reputation.
+                    local perMatch = source.game + source.turnin * 2 / 3
+                    status = ("%s%s reputation to go|r\n~%d matches, turning marks in"):format(GOLD, ns.Comma(missing), math.ceil(missing / perMatch))
+                else
+                    status = GOLD .. "progress unknown|r"
+                end
+            end
+            add({ icon = "Interface\\Icons\\INV_Misc_Note_02",
+                  title = ("%s: %s%s"):format(D.reps[key].name, standing,
+                      (rep.value and rep.top) and (" %s / %s"):format(ns.Comma(rep.value), ns.Comma(rep.top)) or ""),
+                  sub = sub, status = status, tip = source.lines })
+        end
+    end
+
+    -- 4. Where to go ----------------------------------------------------
+    head("WHERE TO GO - click a line for a map pin", "Vendors, turn-ins and battleground entrances for your level.")
+    for _, place in ipairs(D.vendors) do
+        if S.level >= (place.minLevel or 0) then
+            add({ icon = "Interface\\Icons\\INV_Misc_Map_01", place = place,
+                  title = place.name, sub = place.sells,
+                  status = ("%s\n%.1f, %.1f"):format(place.zone, place.x, place.y) })
+        end
+    end
+    return out
+end
+
 function U:Refresh()
     if not (self.frame and self.frame:IsShown()) then return end
     self:RefreshHeader()
+    local view = ns.db.view or "route"
+    for name, tab in pairs(self.tabs) do tab:SetEnabled(name ~= view) end
 
     local S = ns.state
     local currentPhase
@@ -466,14 +693,25 @@ function U:Refresh()
         return row
     end
 
-    for _, phase in ipairs(D.phases) do
-        fillPhase(place(PHASE_H), phase, phase == currentPhase)
-        local n = 0
-        for _, step in ipairs(phase.steps) do
-            if not step.optional then n = n + 1 end
-            fillStep(place(STEP_H), step, n)
+    if view == "week" then
+        for _, entry in ipairs(self:WeekEntries()) do
+            if entry.phase then
+                y = y + (i > 0 and 6 or 0)
+                fillPhase(place(PHASE_H), entry.phase, false)
+            else
+                fillInfo(place(INFO_H), entry)
+            end
         end
-        y = y + 6
+    else
+        for _, phase in ipairs(D.phases) do
+            fillPhase(place(PHASE_H), phase, phase == currentPhase)
+            local n = 0
+            for _, step in ipairs(phase.steps) do
+                if not step.optional then n = n + 1 end
+                fillStep(place(STEP_H), step, n)
+            end
+            y = y + 6
+        end
     end
     for extra = i + 1, #self.rows do self.rows[extra]:Hide() end
     self.content:SetHeight(y)

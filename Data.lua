@@ -78,16 +78,49 @@ function D.LevelForRank(rank)
     return 60
 end
 
+-- Places worth a map pin. map = uiMapID (1454 Orgrimmar, 1413 Barrens,
+-- 1417 Arathi, 1416 Alterac Mountains, 1446 Tanaris). minLevel hides
+-- places that are no use yet.
 D.vendors = {
-    { name = "Brave Stonehide",      sells = "trinket, cloak, neck, tabards", zone = "Orgrimmar (Hall of Legends)", x = 36.5, y = 65.9 },
-    { name = "Lady Palanseer",       sells = "Premier armor + seals",        zone = "Orgrimmar (Hall of Legends)", x = 37.0, y = 65.0 },
-    { name = "Sergeant Thunderhorn", sells = "rank 14 weapons, shield",      zone = "Orgrimmar (Hall of Legends)", x = 36.7, y = 67.3 },
-    { name = "Horde Warbringer",     sells = "mark turn-in quests",          zone = "Orgrimmar (Valley of Honor)", x = 80.7, y = 30.5 },
-    { name = "Kelm Hargunth",        sells = "Warsong Outriders gear",       zone = "The Barrens (Mor'shan)",      x = 46.7, y = 8.4 },
-    { name = "Rutherford Twing",     sells = "Defilers gear",                zone = "Arathi (Hammerfall)",         x = 73.6, y = 29.8 },
-    { name = "Creeg Bothunk",        sells = "Darkspear Raiders gear",       zone = "The Barrens (Merchant Coast)", x = 65.1, y = 34.5 },
-    { name = "Jekyll Flandring",     sells = "Frostwolf gear",               zone = "Alterac Mountains",           x = 62.8, y = 59.6 },
-    { name = "Wizzik Dustfizz",      sells = "Field of Honor weekly quests (60)", zone = "Tanaris (Gadgetzan)",    x = 51.8, y = 27.2 },
+    { name = "Horde Warbringer",     sells = "mark turn-in quests: 3 marks = reputation + XP", zone = "Orgrimmar (Valley of Honor)", map = 1454, x = 80.7, y = 30.5 },
+    { name = "Battlemasters",        sells = "queue WSG / Arathi Basin / Darkspear Islands",   zone = "Orgrimmar (Valley of Honor)", map = 1454, x = 78.8, y = 28.8 },
+    { name = "Brave Stonehide",      sells = "trinket, cloak, neck, tabards",  zone = "Orgrimmar (Hall of Legends)", map = 1454, x = 36.5, y = 65.9 },
+    { name = "Lady Palanseer",       sells = "Premier armor + seals (55+)",    zone = "Orgrimmar (Hall of Legends)", map = 1454, x = 37.0, y = 65.0 },
+    { name = "Sergeant Thunderhorn", sells = "rank 14 weapons, shield",        zone = "Orgrimmar (Hall of Legends)", map = 1454, x = 36.7, y = 67.3, minLevel = 60 },
+    { name = "Rutherford Twing",     sells = "Defilers gear: Talisman (Friendly), Plate Girdle (Honored)", zone = "Arathi (Hammerfall)", map = 1417, x = 73.6, y = 29.8 },
+    { name = "Creeg Bothunk",        sells = "Darkspear Raiders gear: Insurgent's Band (Honored); Darkspear Islands portal", zone = "The Barrens (Merchant Coast)", map = 1413, x = 65.1, y = 34.5 },
+    { name = "Kelm Hargunth",        sells = "Warsong Outriders gear: Legionnaire's Band (Honored); WSG portal", zone = "The Barrens (Mor'shan)", map = 1413, x = 46.7, y = 8.4 },
+    { name = "Jekyll Flandring",     sells = "Frostwolf gear; Alterac Valley entrance", zone = "Alterac Mountains", map = 1416, x = 62.8, y = 59.6, minLevel = 51 },
+    { name = "Wizzik Dustfizz",      sells = "Field of Honor weekly quests",   zone = "Tanaris (Gadgetzan)", map = 1446, x = 51.8, y = 27.2, minLevel = 60 },
+}
+
+-- Absolute reputation needed for each standing (from Neutral 0).
+D.REP_TOTAL = { [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
+
+-- How each battleground reputation is earned. turnin = reputation per
+-- repeatable 3-mark turn-in at the Horde Warbringer (first one pays double).
+D.repSources = {
+    wsg = { bg = "Warsong Gulch", turnin = 50, game = 70, lines = {
+        "Battle of Warsong Gulch (Warbringer): 3 WSG marks = +50 reputation and 2,250 XP at 40-49. First turn-in +100 and 4,550 XP.",
+        "In the match: +35 reputation per flag your team captures (105 for a 3-0 win).",
+        "Mark of Honor (Captain Shatterskull, Mor'shan): 1 WSG mark = +75 reputation (one guide only - try it).",
+        "Flag captures also pay 180 honor each since Dec 10.",
+    } },
+    ab = { bg = "Arathi Basin", turnin = 50, game = 80, lines = {
+        "Conquering Arathi Basin (Warbringer): 3 AB marks = +50 reputation. First turn-in +100.",
+        "In the match: +10 reputation per 200 resources your team gathers (about 100 for a full 2,000 win) - hold nodes, do not just fight on roads.",
+        "Hammerfall quests: Cut Arathor Supply Lines +200 (one per level tier), More Resource Crates +75.",
+    } },
+    di = { bg = "Darkspear Islands", turnin = 150, game = 0, lines = {
+        "Conflict at Darkspear Islands (Warbringer): 3 Darkspear marks = +150 reputation - three times the other turn-ins. A win is a full turn-in.",
+        "In-match reputation is not documented; the turn-ins alone reach Honored in 60.",
+    } },
+    av = { bg = "Alterac Valley", turnin = 100, game = 0, lines = {
+        "Level 51+ to enter. Reputation comes from objectives: towers, graveyards, lieutenants and captains (raised Nov 25; the General kill was cut).",
+        "For Great Honor (Warbringer, 51+): 3 WSG + 3 AB + 3 AV marks = +150 Frostwolf, +100 Outriders, +100 Defilers.",
+        "Invaders of Alterac Valley: 3 AV marks = +100 (first +150). AV quests need level 58.",
+        "AV pays honor and marks but no rank points.",
+    } },
 }
 
 local PALANSEER = "Lady Palanseer, Hall of Legends"
