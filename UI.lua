@@ -171,6 +171,7 @@ end
 
 local function rowClick(row, button)
     if row.info then
+        if row.info.onClick then row.info.onClick() end
         if row.info.place then setWaypoint(row.info.place) end
         return
     end
@@ -245,11 +246,18 @@ local function fillInfo(row, info)
     row:SetAlpha(1)
     row.icon:Show()
     row.icon:SetTexture(info.icon or QUESTION_MARK)
+    local c = info.iconColor
+    row.icon:SetVertexColor(c and c[1] or 1, c and c[2] or 1, c and c[3] or 1)
     row.title:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 4)
-    row.title:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
     row.title:SetText("|cffffffff" .. info.title .. "|r")
-    row.sub:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+    if info.wide then   -- guide notes: no status column, text runs the full width
+        row.title:SetPoint("RIGHT", -8, 0)
+        row.sub:SetPoint("RIGHT", -8, 0)
+    else
+        row.title:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+        row.sub:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+    end
     row.sub:SetWordWrap(true)
     row.sub:SetMaxLines(2)
     row.sub:SetText(info.sub or "")
@@ -285,6 +293,7 @@ local function fillStep(row, step, n)
     row:EnableMouse(true)
     row:SetHeight(STEP_H)
     row.icon:Show()
+    row.icon:SetVertexColor(1, 1, 1)
     row.icon:SetTexture(stepIcon(step))
     row.title:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
@@ -424,19 +433,22 @@ function U:Create()
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 12, -10)
-    title:SetText(("|cffff7d0aWarpath|r  -  %s's PvP route"):format(UnitName("player") or "your"))
+    title:SetText("|cffff7d0aWarpath|r")
 
     self.tabs = {}
-    local function tab(view, label, x)
+    local tabX = -30
+    local function tab(view, label, width)
         local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        button:SetSize(96, 20)
-        button:SetPoint("TOPRIGHT", x, -8)
+        button:SetSize(width, 20)
+        button:SetPoint("TOPRIGHT", tabX, -8)
         button:SetText(label)
         button:SetScript("OnClick", function() ns.db.view = view; self.scroll:SetVerticalScroll(0); U:Refresh() end)
         self.tabs[view] = button
+        tabX = tabX - width - 2
     end
-    tab("week", "This week", -34)
-    tab("route", "Route", -134)
+    for i = #D.bgs, 1, -1 do tab(D.bgs[i].key, D.bgs[i].tab, 50) end   -- right to left
+    tab("week", "This week", 78)
+    tab("route", "Route", 58)
 
     self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     self.rankText:SetPoint("TOPLEFT", 12, -34)
@@ -475,6 +487,7 @@ function U:Create()
     content:SetSize(WIDTH - 40, 10)
     scroll:SetScrollChild(content)
     self.scroll, self.content = scroll, content
+    ns.bgui:Create(content)
 
     local previous
     for _, set in ipairs(D.sets) do
@@ -693,7 +706,23 @@ function U:Refresh()
         return row
     end
 
-    if view == "week" then
+    local bg = ns.bgui:ByKey(view)
+    ns.bgui.frame:SetShown(bg ~= nil)
+    if bg then
+        -- Map + record on top, then the routes and notes as ordinary rows.
+        ns.bgui.frame:ClearAllPoints()
+        ns.bgui.frame:SetPoint("TOPLEFT", 4, -4)
+        ns.bgui.frame:SetWidth(width - 8)
+        y = ns.bgui:Draw(bg) + 10
+        for _, entry in ipairs(ns.bgui:Entries(bg)) do
+            if entry.phase then
+                y = y + 6
+                fillPhase(place(PHASE_H), entry.phase, false)
+            else
+                fillInfo(place(INFO_H), entry)
+            end
+        end
+    elseif view == "week" then
         for _, entry in ipairs(self:WeekEntries()) do
             if entry.phase then
                 y = y + (i > 0 and 6 or 0)

@@ -225,22 +225,55 @@ function ns:TrackMatch()
     if kind == "pvp" then
         if not self.match then
             self:ReadState()
-            self.match = { rp = self.state.rankTotal, honor = self.state.honor }
+            local S, key = self.state, nil
+            local name = GetInstanceInfo and GetInstanceInfo()
+            for _, bg in ipairs(D.bgs) do
+                if name == bg.name then key = bg.key end
+            end
+            ns.currentBG = key
+            if key then ns.bgui:LearnCurrentMap(key) end
+            self.match = { bg = key, t = time(), rp = S.rankTotal, honor = S.honor, marks = key and S.marks[key] }
         end
     elseif self.match then
         local match = self.match
-        self.match = nil
+        self.match, ns.currentBG = nil, nil
         C_Timer.After(4, function()
             if InCombatLockdown() then return end
             ns:ReadState()
             local S, st, week = ns.state, ns.db.stats, ns.db.week
             local rp = math.max(0, (S.rankTotal or 0) - (match.rp or S.rankTotal or 0))
-            local honor = (S.honor and match.honor) and math.max(0, S.honor - match.honor) or 0
+            local honor = (S.honor and match.honor) and math.max(0, S.honor - match.honor) or match.scoreHonor or 0
+            local marks = (match.bg and match.marks) and ((S.marks[match.bg] or 0) - match.marks) or 0
+            local win = match.win
+            if win == nil then win = rp >= 100 or marks >= 3 end   -- the scoreboard never said: infer from the payout
             st.games, st.rp, st.honor = st.games + 1, st.rp + rp, st.honor + honor
             week.games = week.games + 1
-            if rp >= 100 then week.wins = week.wins + 1 end
+            if win then week.wins = week.wins + 1 end
+            table.insert(ns.db.matches, {
+                bg = match.bg, t = match.t, win = win, rp = rp, honor = honor,
+                dur = match.dur or (time() - match.t),
+                kb = match.kb, deaths = match.deaths, hk = match.hk,
+            })
+            if #ns.db.matches > 400 then table.remove(ns.db.matches, 1) end
             if ns.ui then ns.ui:Refresh() end
         end)
+    end
+end
+
+-- PVP_MATCH_COMPLETE: the scoreboard is up - read the result and my own row.
+function ns:MatchComplete()
+    local match = self.match
+    if not (match and C_PvP) then return end
+    local okWinner, winner = pcall(C_PvP.GetActiveMatchWinner)
+    winner = okWinner and num(winner) or nil
+    if winner then match.win = winner == (UnitFactionGroup("player") == "Alliance" and 1 or 0) end
+    local okTime, seconds = pcall(C_PvP.GetActiveMatchDuration)
+    seconds = okTime and num(seconds) or nil
+    if seconds and seconds > 0 then match.dur = seconds end
+    local okScore, score = pcall(C_PvP.GetScoreInfoByPlayerGuid, UnitGUID("player"))
+    if okScore and type(score) == "table" then
+        match.kb, match.deaths, match.hk = num(score.killingBlows), num(score.deaths), num(score.honorableKills)
+        match.scoreHonor = num(score.honorGained)
     end
 end
 
@@ -496,6 +529,35 @@ end
 -- ---------------------------------------------------------------------
 local pending = false
 
+-- Baganator's currency bar (bottom of the bag window) can show items as well
+-- as currencies: it keeps a per-character list of { currencyID = } and
+-- { itemID = } entries. Add each battleground mark the first time it is
+-- owned. Only once per mark, so untracking one in Baganator's currency panel
+-- (shift-click) sticks; `/wp bagbar` forgets that and adds them again.
+function ns:TrackMarksInBagBar()
+    local who = Syndicator and Syndicator.API and Syndicator.API.GetCurrentCharacter
+        and Syndicator.API.GetCurrentCharacter()
+    local store = BAGANATOR_CONFIG and BAGANATOR_CONFIG.CharacterSpecific
+        and BAGANATOR_CONFIG.CharacterSpecific.currencies_tracked
+    if not who or type(store) ~= "table" then return end
+    ns.db.bagBar = ns.db.bagBar or {}
+    local list
+    for _, key in ipairs(D.markOrder) do
+        local id = D.marks[key].id
+        if not ns.db.bagBar[id] and itemCount(id) > 0 then
+            list = list or CopyTable(store[who] or {})
+            local found = false
+            for _, entry in ipairs(list) do
+                if entry.itemID == id then found = true break end
+            end
+            if not found then list[#list + 1] = { itemID = id } end
+            ns.db.bagBar[id] = true
+        end
+    end
+    if list then store[who] = list end   -- a new table, so Baganator sees a change
+    return list ~= nil
+end
+
 function ns:Refresh()
     if pending then return end
     pending = true
@@ -503,6 +565,7 @@ function ns:Refresh()
         pending = false
         if InCombatLockdown() then return end   -- values go secret in combat; PLAYER_REGEN_ENABLED refreshes
         ns:ReadState()
+        ns:TrackMarksInBagBar()
         if ns.ui then ns.ui:Refresh() end
     end)
 end
@@ -525,6 +588,9 @@ function events.ADDON_LOADED(loaded)
     WarpathDB.done = WarpathDB.done or {}
     WarpathDB.learned = WarpathDB.learned or {}
     WarpathDB.history = WarpathDB.history or {}
+    WarpathDB.matches = WarpathDB.matches or {}   -- one record per battleground match
+    WarpathDB.maps = WarpathDB.maps or {}         -- battleground key -> uiMapID found on this client
+    WarpathDB.fixes = WarpathDB.fixes or {}       -- marker positions corrected in game
     WarpathDB.stats = WarpathDB.stats or { games = 0, rp = 0, honor = 0 }
     ns.db = WarpathDB
     index()
@@ -539,8 +605,10 @@ function events.PLAYER_LOGIN()
     for id in pairs(byID) do
         if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
+    ns:TrackMarksInBagBar()
     C_Timer.After(6, function()
         ns:ReadState()
+        ns:TrackMarksInBagBar()
         ns.ui:Refresh()
         if ns.db.greet then ns:Print(ns:NextLine() .. "  |cff888888(/wp)|r") end
     end)
@@ -556,6 +624,8 @@ events.PLAYER_PVP_RANK_CHANGED = refresh
 events.QUEST_LOG_UPDATE = refresh
 events.PLAYER_REGEN_ENABLED = refresh
 events.PLAYER_ENTERING_WORLD = function() ns:TrackMatch() end
+events.PVP_MATCH_COMPLETE = function() C_Timer.After(1, function() ns:MatchComplete() end) end
+events.UPDATE_BATTLEFIELD_SCORE = function() if ns.match and C_PvP.IsMatchComplete and C_PvP.IsMatchComplete() then ns:MatchComplete() end end
 events.GET_ITEM_INFO_RECEIVED = function(id) if byID[id] then ns:Refresh() end end
 events.MERCHANT_SHOW = function() ns.scanAnnounced = false; C_Timer.After(0.5, function() ns:ScanMerchant() end) end
 events.MERCHANT_UPDATE = function() ns:ScanMerchant() end
@@ -584,6 +654,14 @@ commands.scale = function(v)
     local n = tonumber(v)
     if n and n >= 0.6 and n <= 1.6 then ns.db.scale = n; ns.ui:ApplySettings() else ns:Print("scale must be 0.6-1.6") end
 end
+commands.bagbar = function()
+    ns.db.bagBar = nil
+    if ns:TrackMarksInBagBar() then
+        ns:Print("marks added to Baganator's currency bar - close and reopen your bags.")
+    else
+        ns:Print("nothing to add: no marks in your bags, or Baganator isn't loaded.")
+    end
+end
 commands.greet = function()
     ns.db.greet = not ns.db.greet
     ns:Print("login reminder " .. (ns.db.greet and "on" or "off"))
@@ -599,6 +677,36 @@ commands.vendors = function()
     for _, v in ipairs(D.vendors) do
         ns:Print(("|cffffffff%s|r - %s, %s %.1f, %.1f"):format(v.name, v.sells, v.zone, v.x, v.y))
     end
+end
+for _, bg in ipairs(D.bgs) do
+    commands[bg.key] = function() ns.ui:Show(bg.key) end
+end
+-- Standing inside a battleground: print my map position / move a marker here.
+commands.here = function()
+    local bg, x, y, id = ns.bgui:Here()
+    if not bg then ns:Print("only works inside a battleground, out of combat.") return end
+    ns:Print(("%s (map %d): %.1f, %.1f"):format(bg.name, id, x, y))
+end
+commands.fix = function(pointID)
+    local bg, x, y = ns.bgui:Here()
+    if not bg then ns:Print("stand on the spot inside the battleground, out of combat, then /wp fix <marker>.") return end
+    if pointID == "reset" then
+        ns.db.fixes[bg.key] = nil
+        ns:Print(bg.name .. ": marker corrections cleared.")
+    else
+        local known
+        for _, p in ipairs(bg.points) do known = known or p.id == pointID end
+        if not known then
+            local ids = {}
+            for _, p in ipairs(bg.points) do ids[#ids + 1] = p.id end
+            ns:Print("markers here: " .. table.concat(ids, " "))
+            return
+        end
+        ns.db.fixes[bg.key] = ns.db.fixes[bg.key] or {}
+        ns.db.fixes[bg.key][pointID] = { x, y }
+        ns:Print(("%s: marker '%s' moved to %.1f, %.1f"):format(bg.name, pointID, x, y))
+    end
+    ns.ui:Refresh()
 end
 commands.week = function() ns.ui:Show("week") end
 commands.route = function() ns.ui:Show("route") end
@@ -626,7 +734,7 @@ commands.status = function()
         tostring(ns.db.honorCurrency or "not learned"), S.rankKnown and "ok" or "NOT readable"))
 end
 commands.help = function()
-    ns:Print("commands: |cffff7d0a/wp|r toggle - week - route - caps - next - vendors - status - honor N - scale N - greet - reset")
+    ns:Print("commands: |cffff7d0a/wp|r toggle - week - route - caps - next - vendors - status - honor N - scale N - greet - bagbar - reset")
     ns:Print("rows: hover = tooltip, click = try on, shift-click = link in chat, right-click = mark done")
 end
 

@@ -8,5 +8,7 @@
 ## AddonCompartmentFunc: Warpath_OnCompartmentClick
 
 Data.lua
+Data_BG.lua
 Core.lua
+Battlegrounds.lua
 UI.lua
