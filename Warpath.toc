@@ -1,14 +1,19 @@
 ## Interface: 16001
 ## Title: Warpath
-## Notes: Personal PvP rank and gear route: what to buy, in what order, at which rank - with tooltips and try-on.
+## Notes: PvP rank and gear guide: what to buy, in what order, at which rank, with caps tracking and battleground maps for your class and role.
 ## Author: Curtis
-## Version: 0.1.0
+## Version: 0.2.0
+## OptionalDeps: Baganator, Syndicator
 ## SavedVariablesPerCharacter: WarpathDB
 ## IconTexture: Interface\Icons\INV_BannerPVP_01
 ## AddonCompartmentFunc: Warpath_OnCompartmentClick
 
 Data.lua
+Route.lua
+Classes.lua
+Classes_All.lua
 Data_BG.lua
+Data_BG_Roles.lua
 Core.lua
 Battlegrounds.lua
 UI.lua

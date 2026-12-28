@@ -2,11 +2,11 @@ local addonName, ns = ...
 
 -- =====================================================================
 -- Warpath :: Core
--- A personal PvP rank + gear route for one character (Horde Skyborne
--- Protection Warrior). The route itself lives in Data.lua; this file
--- reads the live character (rank, honor, marks, reputation, bags),
--- scores every step against it, and learns real item IDs / prices from
--- the PvP vendors whenever one is opened.
+-- A PvP rank + gear route for the character you are on. The route is
+-- built from the class kit and the role chosen in Setup (Route.lua,
+-- Classes.lua); this file reads the live character (rank, honor, marks,
+-- reputation, bags), scores every step against it, and learns real item
+-- IDs / prices from the PvP vendors whenever one is opened.
 --   /wp            toggle the window
 --   /wp help       all commands
 -- =====================================================================
@@ -92,6 +92,59 @@ local function applyLearned()
         end
     end
     index()
+end
+
+-- ---------------------------------------------------------------------
+-- Profile: who the guide is for. Class, race and faction are read from
+-- the character; the role (spec) is the player's choice on the Setup tab.
+-- ---------------------------------------------------------------------
+ns.profile = { faction = "Horde", class = "GENERIC", role = "melee", bg = "melee" }
+
+function ns:ResolveProfile()
+    local p = self.profile
+    local className, classToken = UnitClass("player")
+    local raceName, raceFile = UnitRace("player")
+    p.class = classToken or p.class
+    p.className = className or p.className or "?"
+    p.raceName = raceName or p.raceName or "?"
+    p.race = ((raceFile or "") .. " " .. (raceName or "")):lower()
+    p.faction = UnitFactionGroup("player") or p.faction
+    D.reps = D.repsBySide[p.faction] or D.repsBySide.Horde
+    p.kit = D.classes[p.class] or D.classes.GENERIC
+    p.hasKit = D.classes[p.class] ~= nil
+    -- The saved role must belong to this class's kit; otherwise take its first.
+    local saved = ns.db and ns.db.role
+    p.roleInfo = p.kit.roles[1]
+    for _, info in ipairs(p.kit.roles) do
+        if info.key == saved then p.roleInfo = info end
+    end
+    p.role, p.bg = p.roleInfo.key, p.roleInfo.bg
+    return p
+end
+
+function ns:HasRace(name)
+    return self.profile.race ~= nil and self.profile.race:find(name:lower(), 1, true) ~= nil
+end
+
+-- Rebuild the route for the current profile (login, or a role change).
+function ns:BuildRoute()
+    local ok, err = pcall(function()
+        D.Build(ns:ResolveProfile())
+        index()
+        applyLearned()
+    end)
+    if not ok then self:Print("|cffff5555could not build the route:|r " .. tostring(err)) end
+end
+
+function ns:SetRole(key)
+    ns.db.role = key
+    ns.db.setupDone = true
+    self:BuildRoute()
+    for id in pairs(byID) do
+        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+    self:ReadState()
+    if self.ui then self.ui:Refresh() end
 end
 
 -- ---------------------------------------------------------------------
@@ -593,14 +646,22 @@ function events.ADDON_LOADED(loaded)
     WarpathDB.fixes = WarpathDB.fixes or {}       -- marker positions corrected in game
     WarpathDB.stats = WarpathDB.stats or { games = 0, rp = 0, honor = 0 }
     ns.db = WarpathDB
-    index()
-    applyLearned()
+    ns:BuildRoute()
     frame:UnregisterEvent("ADDON_LOADED")
 end
 
 function events.PLAYER_LOGIN()
+    ns:BuildRoute()   -- class, race and faction are certain by now
     ns:ReadState()
     ns.ui:Create()
+    if not ns.db.setupDone then
+        -- First run on this character: open on the Setup tab once.
+        C_Timer.After(3, function()
+            if InCombatLockdown() then return end
+            ns.ui:Show("setup")
+            ns:Print("first run on this character - pick your role on the Setup tab (/wp setup).")
+        end)
+    end
     -- Warm the item cache so names, icons and tooltips are instant later.
     for id in pairs(byID) do
         if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
@@ -708,6 +769,19 @@ commands.fix = function(pointID)
     end
     ns.ui:Refresh()
 end
+commands.setup = function() ns.ui:Show("setup") end
+commands.role = function(key)
+    for _, info in ipairs(ns.profile.kit.roles) do
+        if info.key == key then
+            ns:SetRole(key)
+            ns:Print(("role set to %s - route rebuilt."):format(info.label))
+            return
+        end
+    end
+    local keys = {}
+    for _, info in ipairs(ns.profile.kit.roles) do keys[#keys + 1] = info.key .. " (" .. info.label .. ")" end
+    ns:Print("roles for your class: " .. table.concat(keys, ", "))
+end
 commands.week = function() ns.ui:Show("week") end
 commands.route = function() ns.ui:Show("route") end
 commands.caps = function()
@@ -734,7 +808,7 @@ commands.status = function()
         tostring(ns.db.honorCurrency or "not learned"), S.rankKnown and "ok" or "NOT readable"))
 end
 commands.help = function()
-    ns:Print("commands: |cffff7d0a/wp|r toggle - week - route - caps - next - vendors - status - honor N - scale N - greet - bagbar - reset")
+    ns:Print("commands: |cffff7d0a/wp|r toggle - setup - role KEY - route - week - wsg - ab - di - av - caps - next - vendors - status - here - fix MARKER - honor N - scale N - greet - bagbar - reset")
     ns:Print("rows: hover = tooltip, click = try on, shift-click = link in chat, right-click = mark done")
 end
 

@@ -301,6 +301,11 @@ local function fillStep(row, step, n)
     row.sub:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
     row.sub:SetWordWrap(false)
 
+    -- Steps shipped without a name take the client's own once the item is cached.
+    if step.autoName and step.id then
+        local real = C_Item.GetItemInfo(step.id)
+        if real then step.name, step.autoName = real, nil end
+    end
     local name = step.kind == "item" and (qualityHex(step) .. step.name .. "|r") or ("|cffffffff" .. step.name .. "|r")
     row.title:SetText((step.optional and "" or (n .. ". ")) .. name)
 
@@ -324,11 +329,14 @@ end
 local function ladderTooltip(owner)
     local S = ns.state
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Horde rank ladder (season rank points)", 1, 0.49, 0.04)
+    local faction = ns.profile.faction
+    GameTooltip:AddLine(faction .. " rank ladder (season rank points)", 1, 0.49, 0.04)
     for i, rank in ipairs(D.ranks) do
         local r, g, b = 0.6, 0.6, 0.6
         if i <= S.rank then r, g, b = 0.35, 0.8, 0.35 elseif i == S.rank + 1 then r, g, b = 1, 1, 1 end
-        GameTooltip:AddDoubleLine(("%d. %s - %s"):format(i, rank.title, rank.unlock), ns.Comma(rank.total), r, g, b, r, g, b)
+        local label = faction == "Horde" and ("%d. %s - %s"):format(i, rank.title, rank.unlock)
+            or ("%d. %s"):format(i, D.RankTitle(i, faction))
+        GameTooltip:AddDoubleLine(label, ns.Comma(rank.total), r, g, b, r, g, b)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Level gates (player-reported): Rank 3 below 40, Rank 5 below 50, Rank 7 below 60. Points earned at a gate are lost.", 1, 0.5, 0.3, true)
@@ -348,7 +356,8 @@ function U:RefreshHeader()
     elseif nextRank then
         local floor = rank and rank.total or 0
         self.rankText:SetText(("Rank %d  |cffffffff%s|r     %s / %s rank points to %s"):format(
-            S.rank, rank and rank.title or "Unranked", ns.Comma(total), ns.Comma(nextRank.total), nextRank.title))
+            S.rank, D.RankTitle(S.rank, ns.profile.faction), ns.Comma(total), ns.Comma(nextRank.total),
+            D.RankTitle(S.rank + 1, ns.profile.faction)))
         self.bar:SetMinMaxValues(0, nextRank.total - floor)
         self.bar:SetValue(total - floor)
     else
@@ -449,6 +458,7 @@ function U:Create()
     for i = #D.bgs, 1, -1 do tab(D.bgs[i].key, D.bgs[i].tab, 50) end   -- right to left
     tab("week", "This week", 78)
     tab("route", "Route", 58)
+    tab("setup", "Setup", 58)
 
     self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     self.rankText:SetPoint("TOPLEFT", 12, -34)
@@ -489,13 +499,21 @@ function U:Create()
     self.scroll, self.content = scroll, content
     ns.bgui:Create(content)
 
+    -- The outfits change with the role, so read D.sets at click time.
     local previous
-    for _, set in ipairs(D.sets) do
+    for i, label in ipairs({ "Try on: blue set", "Try on: epic set", "Try on: level 48" }) do
         local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         button:SetSize(128, 22)
         if previous then button:SetPoint("LEFT", previous, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 10, 7) end
-        button:SetText(set.label)
-        button:SetScript("OnClick", function() tryOnSet(set.ids) end)
+        button:SetText(label)
+        button:SetScript("OnClick", function()
+            local set = D.sets[i]
+            if set and #set.ids > 0 then
+                tryOnSet(set.ids)
+            else
+                ns:Print("nothing to preview there for your class and role yet.")
+            end
+        end)
         previous = button
     end
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -620,8 +638,10 @@ function U:WeekEntries()
     for _, key in ipairs(D.markOrder) do
         local have = S.marks[key] or 0
         if have > D.MARK_CAP - 3 and (key ~= "av" or S.level >= 58) then
-            add({ icon = markIcon(key), bad = true, place = D.vendors[1],
-                  title = ("Turn in 3 %s marks at the Horde Warbringer"):format(D.marks[key].short),
+            local horde = ns.profile.faction == "Horde"
+            add({ icon = markIcon(key), bad = true, place = horde and D.vendors[1] or nil,
+                  title = ("Turn in 3 %s marks at the %s"):format(D.marks[key].short,
+                      horde and "Horde Warbringer" or "Alliance Brigadier General (Ironforge 69.8, 89.4)"),
                   sub = ("You hold %d of %d: the next win would waste marks. 3 marks = +%d %s reputation%s."):format(
                       have, D.MARK_CAP, D.repSources[key].turnin, D.reps[key].short, S.level < 50 and " and XP" or ""),
                   status = GOLD .. "do before queueing|r" })
@@ -644,6 +664,9 @@ function U:WeekEntries()
                   or "Nothing on the route costs honor right now - stop farming honor and level instead.",
               status = GOLD .. "spend or stop|r" })
     end
+
+    -- Reputation factions, vendors and turn-ins below are Horde-side.
+    if ns.profile.faction ~= "Horde" then return out end
 
     -- 3. Reputation -----------------------------------------------------
     head("REPUTATION - what you need and how to earn it", "Hover a line for every source. Turn-ins are at the Horde Warbringer.")
@@ -679,6 +702,77 @@ function U:WeekEntries()
                   status = ("%s\n%.1f, %.1f"):format(place.zone, place.x, place.y) })
         end
     end
+    return out
+end
+
+-- The Setup tab: role choice, what this class gets, and the few options.
+function U:SetupEntries()
+    local p, S = ns.profile, ns.state
+    local out = {}
+    local function head(title, blurb) out[#out + 1] = { phase = { title = title, blurb = blurb } } end
+    local function add(info) out[#out + 1] = info end
+    local classIcon = "Interface\\Icons\\ClassIcon_" .. p.class
+
+    head("SETUP - who is this guide for?",
+        ("Detected: level %d %s %s %s. Those are read from the character; the role is your choice and can be changed any time."):format(
+            S.level, p.faction, p.raceName, p.className))
+    for _, info in ipairs(p.kit.roles) do
+        local selected = info.key == p.role
+        add({ icon = p.hasKit and classIcon or "Interface\\Icons\\INV_Misc_Note_01",
+              title = info.label, sub = info.sub, good = selected,
+              status = selected and (GREEN .. "selected|r") or "|cff888888click to choose|r",
+              onClick = function() ns:SetRole(info.key) end })
+    end
+
+    head("WHAT YOU GET", "How much of Warpath is written for this class and role.")
+    local route, routeStatus
+    if p.faction ~= "Horde" then
+        route, routeStatus = "Honor-vendor route only (trinket, cloak, neck, class set, epic upgrades). Alliance item IDs are less checked - open the vendor once to correct them. No reputation gear yet.", GOLD .. "honor vendor|r"
+    elseif p.hasKit and (p.kit.weapons or p.kit.text) then
+        route, routeStatus = "Full route: the class honor set in buy order, epic upgrades by rank, weapons and the class's reputation gear.", GREEN .. "full|r"
+    else
+        route, routeStatus = p.hasKit and "The class honor set in buy order with epic upgrades by rank, plus the shared trinkets. Weapons and reputation gear for this class are not listed yet."
+            or "Ranks, banks, shared trinkets and per-slot prices. No item list for this class yet - the vendor shows the pieces.", GOLD .. "set + basics|r"
+    end
+    add({ icon = "Interface\\Icons\\INV_Chest_Plate16", title = "Gear route", sub = route, status = routeStatus })
+    local dedicated = ns.bgui:HasNotesFor(p.bg)
+    add({ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Battleground tabs",
+          sub = (dedicated and "Maps, routes and notes written for your role." or "Maps, routes and general notes; no role-specific notes for this class yet.")
+              .. (p.faction ~= "Horde" and " Markers and routes are drawn from the Horde side." or ""),
+          status = dedicated and (GREEN .. "role notes|r") or (GOLD .. "general notes|r") })
+    add({ icon = "Interface\\Icons\\INV_BannerPVP_01", title = "Tracking",
+          sub = "Rank points, honor and marks against their caps, the weekly ledger, and your record per battleground. Works for every class and both factions.",
+          status = GREEN .. "always on|r" })
+
+    head("OPTIONS", "Click a line to change it.")
+    add({ icon = "Interface\\Icons\\INV_Misc_Note_02", title = "Login reminder",
+          sub = "One chat line at login with your next step.",
+          status = ns.db.greet and (GREEN .. "on|r") or "|cff888888off|r",
+          onClick = function() ns.db.greet = not ns.db.greet; U:Refresh() end })
+    add({ icon = "Interface\\Icons\\INV_Misc_Spyglass_03", title = "Window size",
+          sub = "Click to step through 80% - 120%.",
+          status = ("%d%%"):format(math.floor((ns.db.scale or 1) * 100 + 0.5)),
+          onClick = function()
+              local scale = (ns.db.scale or 1) + 0.1
+              if scale > 1.21 then scale = 0.8 end
+              ns.db.scale = scale
+              U.frame:SetScale(scale)
+              U:Refresh()
+          end })
+    add({ icon = "Interface\\Icons\\INV_Misc_Note_01", title = "Clear my check-marks",
+          sub = "Forget every step you marked done with right-click. Items you own stay done.",
+          status = "|cff888888click|r",
+          onClick = function() wipe(ns.db.done); ns:Print("check-marks cleared."); U:Refresh() end })
+    add({ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Clear map marker corrections",
+          sub = "Put every battleground marker back where Warpath shipped it (undoes /wp fix).",
+          status = "|cff888888click|r",
+          onClick = function() wipe(ns.db.fixes); ns:Print("marker corrections cleared."); U:Refresh() end })
+
+    head("READY", "")
+    add({ icon = "Interface\\RaidFrame\\ReadyCheck-Ready", title = "Open my route", good = true,
+          sub = ("Build the route for %s - %s and start."):format(p.className, p.roleInfo.label),
+          status = GREEN .. "go|r",
+          onClick = function() ns.db.setupDone = true; U:Show("route") end })
     return out
 end
 
@@ -722,8 +816,8 @@ function U:Refresh()
                 fillInfo(place(INFO_H), entry)
             end
         end
-    elseif view == "week" then
-        for _, entry in ipairs(self:WeekEntries()) do
+    elseif view == "week" or view == "setup" then
+        for _, entry in ipairs(view == "week" and self:WeekEntries() or self:SetupEntries()) do
             if entry.phase then
                 y = y + (i > 0 and 6 or 0)
                 fillPhase(place(PHASE_H), entry.phase, false)

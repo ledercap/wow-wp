@@ -200,7 +200,7 @@ function B:Draw(bg)
     -- Routes: the selected one bright, the others faint.
     local selected = self.route[bg.key] or 1
     local used = 0
-    for r, route in ipairs(bg.routes or {}) do
+    for r, route in ipairs(self:Routes(bg)) do
         local color = route.color or { 1, 1, 1 }
         local alpha = (r == selected) and 0.95 or 0.18
         local px, py
@@ -228,7 +228,15 @@ function B:Draw(bg)
         local x, y = self:Point(bg, p.id)
         count = count + 1
         local m = self:Marker(count)
-        local kind = KIND[p.kind] or KIND.start
+        -- Markers are written from the Horde side: flip ours/theirs for the Alliance.
+        local kindName, short = p.kind, p.short or ""
+        if ns.profile.faction == "Alliance" then
+            kindName = (kindName == "home" and "enemy") or (kindName == "enemy" and "home") or kindName
+            short = short:gsub("OUR", "\1"):gsub("THEIR", "OUR"):gsub("\1", "THEIR")
+                :gsub("our ", "\1"):gsub("their ", "our "):gsub("\1", "their ")
+            if short == "START" then short = "Horde" elseif short == "Alliance" then short = "START" end
+        end
+        local kind = KIND[kindName] or KIND.start
         m.point, m.x, m.y = p, x, y
         m:SetSize(kind[4], kind[4])
         m:ClearAllPoints()
@@ -244,7 +252,7 @@ function B:Draw(bg)
         else
             m.text:SetPoint("LEFT", m, "RIGHT", 2, 0)
         end
-        m.text:SetText(p.short or "")
+        m.text:SetText(short)
         m.text:SetTextColor(kind[1], kind[2], kind[3])
         m:Show()
     end
@@ -354,13 +362,40 @@ function B:StatsText(bg)
     return table.concat(out, "\n")
 end
 
+-- A route, note section or note can be limited to some roles (`roles`)
+-- or to one race (`race`, e.g. the Skyborne glide).
+local function applies(entry)
+    if entry.roles and not entry.roles[ns.profile.bg] then return false end
+    if entry.race and not ns:HasRace(entry.race) then return false end
+    return true
+end
+
+function B:Routes(bg)
+    local out = {}
+    for _, route in ipairs(bg.routes or {}) do
+        if applies(route) then out[#out + 1] = route end
+    end
+    return out
+end
+
+-- Does any battleground carry notes written for this role?
+function B:HasNotesFor(role)
+    for _, bg in ipairs(D.bgs) do
+        for _, section in ipairs(bg.notes or {}) do
+            if section.roles and section.roles[role] then return true end
+        end
+    end
+    return false
+end
+
 -- Rows under the map: routes (click to show), then the guide notes.
 function B:Entries(bg)
     local out = {}
     local selected = self.route[bg.key] or 1
-    if bg.routes and #bg.routes > 0 then
+    local routes = self:Routes(bg)
+    if #routes > 0 then
         out[#out + 1] = { phase = { title = "ROUTES - click one to draw it", blurb = bg.routeBlurb or "" } }
-        for r, route in ipairs(bg.routes) do
+        for r, route in ipairs(routes) do
             local c = route.color or { 1, 1, 1 }
             out[#out + 1] = {
                 icon = WHITE, iconColor = c, title = route.name, sub = route.note, good = (r == selected),
@@ -370,10 +405,16 @@ function B:Entries(bg)
         end
     end
     for _, section in ipairs(bg.notes or {}) do
-        out[#out + 1] = { phase = { title = section.title, blurb = section.blurb or "" } }
-        for n, note in ipairs(section) do
-            out[#out + 1] = { wide = true, icon = note.icon or "Interface\\Icons\\INV_Misc_Note_01",
-                              title = ("%d. %s"):format(n, note[1]), sub = note[2] }
+        if applies(section) then
+            out[#out + 1] = { phase = { title = section.title, blurb = section.blurb or "" } }
+            local n = 0
+            for _, note in ipairs(section) do
+                if applies(note) then
+                    n = n + 1
+                    out[#out + 1] = { wide = true, icon = note.icon or "Interface\\Icons\\INV_Misc_Note_01",
+                                      title = ("%d. %s"):format(n, note[1]), sub = note[2] }
+                end
+            end
         end
     end
     return out

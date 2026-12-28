@@ -2,9 +2,11 @@ local _, ns = ...
 
 -- =====================================================================
 -- Warpath :: Battleground guides
--- Written for Hadrian: Horde Skyborne Protection Warrior - flag carrier
--- and node defender (Charge in Defensive Stance, Intercept, Intimidating
--- Shout, Concussion Blow, Shield Wall, Last Stand, Skysight, Walk on Air).
+-- Maps and routes are shared; note sections are per role (`roles`, keyed
+-- by the role's `bg` value from Classes.lua: carrier | melee | hunter |
+-- caster | healer) or for everyone when untagged. A route or note with
+-- `race` only shows for that race (the Skyborne glide). Markers are
+-- labelled from the Horde side.
 --
 -- Positions are zone-map percentages. WSG/AB/AV were computed from the
 -- battlegrounds' object positions and the classic map bounds (not read
@@ -16,7 +18,7 @@ local _, ns = ...
 --
 -- point: { id, x, y, label, short (drawn on the map), kind, side, note }
 -- route: { name, note, color, path = { point id or {x, y}, ... } }
--- notes: sections of { "headline", "detail" }
+-- notes: sections { roles?, title, blurb, { "headline", "detail" }, ... }
 -- =====================================================================
 
 local D = ns.data
@@ -38,7 +40,7 @@ D.bgs = {
             { id = "hflag",   x = 53.0, y = 93.0, label = "Horde flag room (Warsong Lumber Mill)", short = "OUR FLAG", kind = "home", side = "bottom", note = "Capture here. You can only capture while our own flag is home." },
             { id = "aflag",   x = 48.9, y = 11.3, label = "Alliance flag room (Silverwing Hold)", short = "THEIR FLAG", kind = "enemy", side = "top", note = "Grab here. Three ways out: tunnel (straight ahead and down), ramp (east), roof." },
             { id = "hroof",   x = 53.0, y = 88.0, label = "Horde roof / balcony", short = "roof", kind = "choke", side = "left", estimated = true, note = "Where you stand while holding the flag: back to a wall, healers in sight, a jump away from the flag room." },
-            { id = "aroof",   x = 49.0, y = 16.0, label = "Alliance roof", short = "roof", kind = "choke", side = "left", estimated = true, note = "Roof exit. The invisible wall here was removed on Nov 9. Jump and glide with Walk on Air." },
+            { id = "aroof",   x = 49.0, y = 16.0, label = "Alliance roof", short = "roof", kind = "choke", side = "left", estimated = true, note = "Roof exit. The invisible wall here was removed on Nov 9. Skyborne can jump and glide (Walk on Air)." },
             { id = "htunnel", x = 52.0, y = 77.0, label = "Horde tunnel mouth", short = "tunnel", kind = "choke", side = "left", estimated = true },
             { id = "atunnel", x = 50.0, y = 27.0, label = "Alliance tunnel mouth", short = "tunnel", kind = "choke", side = "left", estimated = true },
             { id = "hramp",   x = 45.0, y = 80.0, label = "Horde ramp (west side)", short = "ramp", kind = "choke", side = "left", estimated = true },
@@ -61,28 +63,28 @@ D.bgs = {
             { name = "Ramp out, east side home", color = GREEN,
               note = "When the tunnel is full of Alliance. Out by their ramp, hug the east wall past both huts (restoration on our half), arrive at our graveyard where respawns meet you.",
               path = { "aflag", "aramp", "azerk", "hfood", "hgy", "hflag" } },
-            { name = "Roof jump and glide", color = BLUE,
+            { name = "Roof jump and glide", race = "Skyborne", color = BLUE,
               note = "Up to their roof and jump: Walk on Air carries you clear of the base with no fall damage. Test once whether it works while carrying - if not, use it only for the trip in.",
               path = { "aflag", "aroof", { 47.0, 23.0 }, "atunnel", "mid", "hramp", "hroof", "hflag" } },
         },
         notes = {
-            { title = "YOUR JOB - flag carrier", blurb = "You are the hardest thing on the team to kill. Carry, or peel for whoever carries.",
+            { roles = { carrier = true }, title = "YOUR JOB - flag carrier", blurb = "You are the hardest thing on the team to kill. Carry, or peel for whoever carries.",
                 { "Announce it, then go in with the pack", "Say you are carrying before the gates open. Enter their base with at least two others; a lone grab dies in the tunnel." },
-                { "Skysight before the pickup, not after", "Guides say it cannot be used in combat. Pop it as you enter the flag room so the burst covers the exit. Check your tooltip." },
+                { race = "Skyborne", "Skysight before the pickup, not after", "Guides say it cannot be used in combat. Pop it as you enter the flag room so the burst covers the exit. Check your tooltip." },
                 { "Defensive Stance, shield on, the whole way", "Vanguard lets you Charge from Defensive: charge any enemy, pet or critter AHEAD of you to gain ground. Swap out for Intercept only when nothing is hitting you." },
                 { "Intimidating Shout when three or more are on you", "Then run - never stay to fight. Concussion Blow the one chaser who keeps up. Hamstring is for chasing, not for being chased." },
                 { "Trinket roots and snares, not stuns", "A stun you can survive behind a shield. A root in the open with the flag is a death. Shield Wall when focused with no healer; Last Stand below a third." },
                 { "Hold on our roof, not in the flag room", "Back to a wall, in sight of healers, one jump from the capture spot. If the team is wiping, move to the graveyard side." },
                 { "Fast caps beat kills", "A capture now pays 180 honor (was 80) and 35 Warsong Outriders reputation. Midfield kills pay almost nothing by comparison." },
             },
-            { title = "AGAINST EACH CLASS", blurb = "What actually kills a warrior with the flag.",
+            { roles = { carrier = true }, title = "AGAINST EACH CLASS", blurb = "What actually kills a warrior with the flag.",
                 { "Mage", "Shield Bash the Polymorph cast, trinket Frost Nova, Charge to close. Never walk through slows across open ground - go around through the tunnel." },
                 { "Rogue", "Back to a wall, trinket the opener if a healer is not there, Disarm. Thunder Clap keeps them from restealthing." },
                 { "Druid", "Roots are your top trinket use while carrying. When THEY carry: Hamstring and Concussion Blow the travel-form runner before the tunnel." },
                 { "Hunter", "Break line of sight in the tunnel or stay inside their dead zone. Charge out of Concussive Shot range; the pet falls behind." },
                 { "Flag debuff", "Unknown on Forever whether a held flag stacks a damage-taken debuff. If you see stacks building on you, stop turtling and cap." },
             },
-            { title = "WHEN IT GOES WRONG", blurb = "Both flags out, or theirs is the only one moving.",
+            { roles = { carrier = true }, title = "WHEN IT GOES WRONG", blurb = "Both flags out, or theirs is the only one moving.",
                 { "Break a turtle with numbers and one fear", "Five or more in together, tunnel and ramp at the same moment. Your Intimidating Shout on their healers is the kill window on the carrier." },
                 { "Return the flag yourself", "When their carrier crosses mid thinly escorted: Charge, Hamstring, Concussion Blow, and call it. Nobody on the team stops a runner better." },
                 { "Do not fight in mid", "If you are in midfield with nothing to escort and nobody to stop, you are in the wrong place." },
@@ -107,7 +109,7 @@ D.bgs = {
             { id = "lm",     x = 40.4, y = 55.7, label = "Lumber Mill", short = "LUMBER MILL", kind = "node", side = "left", note = "High ground. From the cliff you see Blacksmith, Farm and Stables and can drop to reinforce." },
             { id = "gm",     x = 57.5, y = 30.9, label = "Gold Mine", short = "GOLD MINE", kind = "node", note = "In a pit: easy to assault, awkward to defend. Good comeback target." },
             { id = "st",     x = 37.5, y = 29.2, label = "Stables", short = "STABLES", kind = "node", side = "left", note = "Alliance home node. Hitting it together with Gold Mine splits their defence." },
-            { id = "cliff",  x = 43.0, y = 52.0, label = "Lumber Mill cliff edge", short = "cliff", kind = "choke", estimated = true, note = "Jump and glide (Walk on Air) down to Blacksmith." },
+            { id = "cliff",  x = 43.0, y = 52.0, label = "Lumber Mill cliff edge", short = "cliff", kind = "choke", estimated = true, note = "Overlooks Blacksmith. Skyborne can jump and glide down (Walk on Air)." },
             { id = "bsn",    x = 43.0, y = 40.0, label = "Blacksmith bridge, Stables side", short = "", kind = "choke", estimated = true },
             { id = "bss",    x = 50.0, y = 51.0, label = "Blacksmith bridge, Farm side", short = "", kind = "choke", estimated = true },
             { id = "farmgy", x = 60.7, y = 57.7, label = "Farm graveyard", short = "", kind = "gy" },
@@ -124,7 +126,7 @@ D.bgs = {
             { name = "The three-node triangle", color = GREEN,
               note = "Farm, Blacksmith, Lumber Mill: the shortest rotations in the basin. Hold these three and the game is won in about 20 minutes.",
               path = { "farm", "bss", "bs", "cliff", "lm", "farm" } },
-            { name = "Lumber Mill drop to Blacksmith", color = BLUE,
+            { name = "Lumber Mill drop to Blacksmith", race = "Skyborne", color = BLUE,
               note = "From the cliff edge, jump and use Walk on Air to land at Blacksmith in seconds with no fall damage - the fastest reinforcement in the game. Try it once out of a fight first.",
               path = { "lm", "cliff", "bs" } },
             { name = "Comeback: split them", color = RED,
@@ -132,7 +134,7 @@ D.bgs = {
               path = { "bs", "bsn", "st", { 47, 28 }, "gm" } },
         },
         notes = {
-            { title = "YOUR JOB - the wall on the flag", blurb = "A Protection warrior on a node buys the 20-30 seconds reinforcements need. That is the whole job.",
+            { roles = { carrier = true }, title = "YOUR JOB - the wall on the flag", blurb = "A Protection warrior on a node buys the 20-30 seconds reinforcements need. That is the whole job.",
                 { "Stand ON the flag", "Not beside it, not chasing the mage down the hill. Anyone who wants the node has to come through you." },
                 { "Call before you are in combat", "Type the number and node the moment you see riders: '3 inc Farm'. A call after you are dead is useless." },
                 { "Any damage stops a flag click", "Thunder Clap interrupts everyone clicking at once - it is your main tool. Then tab between cappers with single hits. Demoralizing Shout does no damage: do not count on it." },
@@ -144,7 +146,7 @@ D.bgs = {
                 { "Horde opening for fifteen", "2 Farm, 7-8 Blacksmith, 3-4 Lumber Mill, 1-2 Gold Mine. Adjust to what Alliance sends; never leave Farm empty." },
                 { "Resource maths", "Points per second: 1 node 0.83, 2 nodes 1.11, 3 nodes 1.67, 4 nodes 3.33, 5 nodes 30. Three nodes wins in 20 minutes; four in 10." },
                 { "Reputation is resources", "Defilers reputation ticks as the team gathers resources (10 per 160-200), so a close loss still pays most of a win." },
-                { "Where to stand after the opening", "Farm early, then Blacksmith or Lumber Mill once held. Lumber Mill suits you: you see attacks coming and can glide to Blacksmith." },
+                { "Where to stand after the opening", "Farm early, then Blacksmith or Lumber Mill once held. Lumber Mill sees every attack coming and overlooks Blacksmith." },
             },
         },
     },
@@ -186,7 +188,7 @@ D.bgs = {
               path = { "tower", "ebridge", "ruins" } },
         },
         notes = {
-            { title = "YOUR JOB - hold Camp, land the flag", blurb = "The one tier list for this map rates Protection Warrior a top defender. Flag carrying is secondary here.",
+            { roles = { carrier = true }, title = "YOUR JOB - hold Camp, land the flag", blurb = "The one tier list for this map rates Protection Warrior a top defender. Flag carrying is secondary here.",
                 { "Camp is your post", "Nearest base to the flag and to our start. While you stand on it, the team always has somewhere to deliver." },
                 { "A flip takes 60 seconds - you only have to interrupt", "Stop the assault click and stay alive. Respawn waves are every 30 seconds beside the base. Thunder Clap, Intimidating Shout on a stack, Concussion Blow on the capper." },
                 { "Shield Wall and Last Stand when alone on the flag", "They are for lasting until the next wave, not for winning the fight." },
@@ -252,13 +254,16 @@ D.bgs = {
               path = { "fwgy", "ctmine" } },
         },
         notes = {
-            { title = "YOUR JOB - tank the captains, sit on bunker flags", blurb = "Opens at level 51. It is your honor and Frostwolf reputation farm, not a rank farm.",
-                { "No rank points here", "Players report Alterac Valley has paid none since Nov 13. Queue it for honor, AV marks (the Premier helm needs 15) and Frostwolf reputation." },
+            { roles = { carrier = true }, title = "YOUR JOB - tank the captains, sit on bunker flags", blurb = "Opens at level 51. It is your honor and Frostwolf reputation farm, not a rank farm.",
                 { "Tank Balinda, then a Marshal, then Vanndar", "Marshals and Warmasters now leash to their rooms: tank them inside. One report says they still hit very hard - Shield Wall on the pull." },
                 { "Stand on a capped bunker flag", "A bunker has to stay ours until it burns. Stall the recap exactly as in Arathi Basin: Thunder Clap, fear, stay alive." },
-                { "Objectives before the General", "The General kill's honor and reputation were cut hard on Nov 25; towers, graveyards, mines, captains and lieutenants were raised." },
+            },
+            { title = "THE GAME", blurb = "Forty a side. Since Nov 25 it is an objective game, not a race to the General.",
+                { "No rank points here", "Players report Alterac Valley has paid none since Nov 13. Queue it for honor, AV marks (the Premier helm needs 15) and Frostwolf reputation." },
+                { "Objectives before the General", "The General kill's honor and reputation were cut hard on Nov 25; towers, graveyards, mines, captains and lieutenants were raised. Each objective also strips one of the enemy General's four buff stacks." },
+                { "Defend what burns", "Every tower Alliance burns takes a stack off Drek'Thar. Two or three defenders on a tower flag are worth more than two more bodies in the zerg." },
                 { "A slow game is not wasted", "Matches over 20 minutes earn the long-match reputation bonus (it used to need 60)." },
-                { "Quests wait until 58", "The Battle for Alterac Valley quests need level 58 since Nov 17. Frostwolf Honored unlocks the plate belt at 55; Exalted the ring and The Immovable Object." },
+                { "Quests wait until 58", "The Battle for Alterac Valley quests need level 58 since Nov 17. Frostwolf Exalted has Don Julio's Band and the epic weapons." },
             },
         },
     },
