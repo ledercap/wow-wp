@@ -82,3 +82,7 @@ map canvas and records - `UI.lua` the window.
 
 Optional: with Baganator installed, your battleground marks are added to its
 currency bar.
+
+## Credits
+
+Made by Hadrian Maarlowe (Horde) for our guild. Corrections and data for other classes are welcome.
