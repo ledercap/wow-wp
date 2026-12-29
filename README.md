@@ -35,7 +35,7 @@ Gear route depth by class:
 ## Tabs
 
 - **Setup** - role choice and options.
-- **Rep** - every reputation your gear route asks for, closest first: where you
+- **Reputation** - every reputation your gear route asks for, closest first: where you
   stand, what it still unlocks, a numbered plan from here (marks you can hand in
   today, one-time quests, how many matches and hours), every way to earn it
   ranked by reputation per hour, and maps you can switch between - the route to
@@ -83,6 +83,7 @@ needs to change.
 
 ## Files
 
+`Theme.lua` the look (faction colours, dialog frame, wells, chips; shared with WoW AI) -
 `Data.lua` shared facts - `Route.lua` route builder - `Classes.lua` class
 kits - `Data_BG.lua`, `Data_BG_Roles.lua` battleground maps and notes -
 `Core.lua` character state, scoring, tracking, commands - `Battlegrounds.lua`

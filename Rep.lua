@@ -199,7 +199,7 @@ function R:StatsText(key, map)
     local name = self:Name(key)
     local out = {}
     local function line(text) out[#out + 1] = text end
-    line("|cffff7d0a" .. name:upper() .. "|r")
+    line("|cffffd14d" .. name:upper() .. "|r")
     line("|cffffffff" .. self:StandingText(plan) .. "|r")
     if plan.locked then
         line(("%sOpens at level %d.|r"):format(RED, plan.guide.minLevel))
@@ -219,7 +219,7 @@ function R:StatsText(key, map)
         end
     end
     line(" ")
-    line("|cffff7d0aPER MATCH|r")
+    line("|cffffd14dPER MATCH|r")
     local rate = plan.rate
     if rate.measured then
         line(("|cffffffff%s|r reputation %s(your %d matches)|r"):format(ns.Comma(rate.rep), GREY, rate.repGames))
@@ -230,7 +230,7 @@ function R:StatsText(key, map)
         rate.games > 0 and (" - you win %d%%"):format(math.floor(rate.winRate * 100 + 0.5)) or ""))
     if map then
         line(" ")
-        line("|cffff7d0aON THE MAP|r")
+        line("|cffffd14dON THE MAP|r")
         line(map.blurb or map.title)
     end
     return table.concat(out, "\n")

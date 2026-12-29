@@ -21,7 +21,7 @@ local DEFAULTS = {
 }
 
 function ns:Print(msg)
-    print("|cffff7d0aWarpath|r: " .. tostring(msg))
+    print("|cffffd14dWarpath|r: " .. tostring(msg))
 end
 
 -- Forever hands out "secret" values in combat; arithmetic on them errors.
@@ -825,7 +825,7 @@ commands.status = function()
         tostring(ns.db.honorCurrency or "not learned"), S.rankKnown and "ok" or "NOT readable"))
 end
 commands.help = function()
-    ns:Print("commands: |cffff7d0a/wp|r toggle - setup - role KEY - route - week - rep - wsg - ab - di - av - caps - next - vendors - status - here - fix MARKER - honor N - scale N - greet - bagbar - reset")
+    ns:Print("commands: |cffffd14d/wp|r toggle - setup - role KEY - route - week - rep - wsg - ab - di - av - caps - next - vendors - status - here - fix MARKER - honor N - scale N - greet - bagbar - reset")
     ns:Print("rows: hover = tooltip, click = try on, shift-click = link in chat, right-click = mark done")
 end
 

@@ -103,7 +103,7 @@ function B:Create(parent)
     canvas:SetClipsChildren(true)
     local back = canvas:CreateTexture(nil, "BACKGROUND", nil, -8)
     back:SetAllPoints()
-    back:SetColorTexture(0.08, 0.09, 0.11, 1)
+    back:SetColorTexture(0.06, 0.05, 0.05, 1)
     self.canvas = canvas
 
     self.noArt = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -341,7 +341,7 @@ function B:StatsText(bg)
     local weekStart = (ns.db.week and ns.db.week.key or 0) * 3600 - 7 * 86400
     local week = self:Record(bg.key, weekStart)
 
-    line("|cffff7d0aYOUR RECORD|r")
+    line("|cffffd14dYOUR RECORD|r")
     if all.games == 0 then
         line("|cff888888No matches logged yet - play one with Warpath loaded and this fills in.|r")
     else
@@ -365,7 +365,7 @@ function B:StatsText(bg)
     end
 
     line(" ")
-    line("|cffff7d0aHOLDINGS|r")
+    line("|cffffd14dHOLDINGS|r")
     line(("Marks: |cffffffff%d|r / %d"):format(S.marks[bg.key] or 0, D.MARK_CAP))
     local rep = S.rep[bg.key] or {}
     line(("%s: |cffffffff%s|r%s"):format(D.reps[bg.key].short,
@@ -373,7 +373,7 @@ function B:StatsText(bg)
         (rep.value and rep.top) and (" %s/%s"):format(ns.Comma(rep.value), ns.Comma(rep.top)) or ""))
 
     line(" ")
-    line("|cffff7d0aWHAT IT PAYS|r")
+    line("|cffffd14dWHAT IT PAYS|r")
     for _, text in ipairs(bg.pays or {}) do line(text) end
     if S.level < (bg.minLevel or 0) then
         line(("|cffff5555Opens at level %d.|r"):format(bg.minLevel))

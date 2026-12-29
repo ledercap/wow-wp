@@ -9,10 +9,13 @@ local _, ns = ...
 -- =====================================================================
 
 local D = ns.data
+local T = ns.theme
 local U = { rows = {} }
 ns.ui = U
 
-local WIDTH, HEIGHT, TOP, BOTTOM = 640, 580, 132, 34
+-- Inside the dialog border: the header band (crest, rank), a row of tab chips,
+-- the status well, the list well, then the try-on buttons.
+local WIDTH, HEIGHT, TOP, BOTTOM = 672, 660, 196, 48
 local PHASE_H, STEP_H = 54, 36
 local QUESTION_MARK = 134400
 
@@ -138,7 +141,7 @@ local function rowEnter(row)
     if step.kind == "item" and step.id then
         GameTooltip:SetHyperlink("item:" .. step.id)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Warpath", 1, 0.49, 0.04)
+        GameTooltip:AddLine("Warpath", 1, 0.82, 0.30)
     else
         GameTooltip:AddLine(step.name, 1, 0.82, 0)
         if step.stats then GameTooltip:AddLine(step.stats, 1, 1, 1, true) end
@@ -206,8 +209,15 @@ function U:Row(i)
     row.band:SetAllPoints()
     row.hover = row:CreateTexture(nil, "BORDER")
     row.hover:SetAllPoints()
-    row.hover:SetColorTexture(1, 1, 1, 0.08)
+    T.Glow(row.hover, 1, 0.9, 0.7, 0.22)
     row.hover:Hide()
+    -- Phase headings carry a gold rule along their left edge.
+    row.mark = row:CreateTexture(nil, "ARTWORK")
+    row.mark:SetPoint("TOPLEFT", 0, 0)
+    row.mark:SetPoint("BOTTOMLEFT", 0, 0)
+    row.mark:SetWidth(2)
+    row.mark:SetColorTexture(T.gold[1], T.gold[2], T.gold[3], 0.8)
+    row.mark:Hide()
 
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(28, 28)
@@ -238,9 +248,20 @@ end
 
 local INFO_H = 46
 
+-- The wash behind a row: strong at the left, fading out to the right.
+local function band(row, c, alpha)
+    if alpha and alpha > 0 then
+        T.Gradient(row.band, "HORIZONTAL", c[1], c[2], c[3], alpha, alpha * 0.12)
+        row.band:Show()
+    else
+        row.band:Hide()
+    end
+end
+
 -- A free-form line of the "This week" view: { title, sub, status, icon, tip, place, good/bad }.
 local function fillInfo(row, info)
     row.step, row.result, row.info = nil, nil, info
+    row.mark:Hide()
     row:EnableMouse(true)
     row:SetHeight(INFO_H)
     row:SetAlpha(1)
@@ -263,9 +284,9 @@ local function fillInfo(row, info)
     row.sub:SetText(info.sub or "")
     row.status:SetText(info.status or "")
     if info.bad then
-        row.band:SetColorTexture(0.7, 0.1, 0.1, 0.25)
+        band(row, T.danger, 0.34)
     else
-        row.band:SetColorTexture(0.1, 0.6, 0.1, info.good and 0.25 or 0)
+        band(row, T.good, info.good and 0.30 or 0)
     end
 end
 
@@ -274,14 +295,15 @@ local function fillPhase(row, phase, current)
     row.icon:Hide()
     row.status:SetText(current and "|cff40ff40you are here|r" or "")
     row.title:ClearAllPoints()
-    row.title:SetPoint("TOPLEFT", 8, -8)
+    row.title:SetPoint("TOPLEFT", 10, -8)
     row.title:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
-    row.title:SetText("|cffff7d0a" .. phase.title .. "|r")
+    row.title:SetText("|c" .. T.GOLD_HEX .. phase.title .. "|r")
     row.sub:SetPoint("RIGHT", -8, 0)
     row.sub:SetWordWrap(true)
     row.sub:SetMaxLines(2)
     row.sub:SetText(phase.blurb)
-    row.band:SetColorTexture(1, 0.49, 0.04, current and 0.22 or 0.10)
+    band(row, T.accent, current and 0.55 or 0.30)
+    row.mark:Show()
     row:SetAlpha(1)
     row:SetHeight(PHASE_H)
     row:EnableMouse(false)
@@ -290,6 +312,7 @@ end
 local function fillStep(row, step, n)
     local r = ns:Evaluate(step)
     row.step, row.result, row.info = step, r, nil
+    row.mark:Hide()
     row:EnableMouse(true)
     row:SetHeight(STEP_H)
     row.icon:Show()
@@ -319,7 +342,7 @@ local function fillStep(row, step, n)
 
     local mark = r.status == "done" and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or ""
     row.status:SetText(mark .. "|c" .. STATUS_COLOR[r.status] .. r.text .. "|r")
-    row.band:SetColorTexture(0.1, 0.6, 0.1, r.status == "ready" and 0.25 or 0)
+    band(row, T.good, r.status == "ready" and 0.30 or 0)
     row:SetAlpha((r.status == "done" or r.status == "out") and 0.5 or (r.status == "later" and 0.8 or 1))
 end
 
@@ -330,7 +353,7 @@ local function ladderTooltip(owner)
     local S = ns.state
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
     local faction = ns.profile.faction
-    GameTooltip:AddLine(faction .. " rank ladder (season rank points)", 1, 0.49, 0.04)
+    GameTooltip:AddLine(faction .. " rank ladder (season rank points)", T.gold[1], T.gold[2], T.gold[3])
     for i, rank in ipairs(D.ranks) do
         local r, g, b = 0.6, 0.6, 0.6
         if i <= S.rank then r, g, b = 0.35, 0.8, 0.35 elseif i == S.rank + 1 then r, g, b = 1, 1, 1 end
@@ -351,17 +374,19 @@ function U:RefreshHeader()
     local total = S.rankTotal or 0
 
     if not S.rankKnown then
-        self.rankText:SetText("|cffff5555Rank not readable from the game yet|r - open your character's PvP tab once, then /wp")
+        self.rankText:SetText("Warpath")
+        self.rankSub:SetText("|cffff5555Rank not readable from the game yet|r - open your character's PvP tab once, then /wp")
         self.bar:SetValue(0)
     elseif nextRank then
         local floor = rank and rank.total or 0
-        self.rankText:SetText(("Rank %d  |cffffffff%s|r     %s / %s rank points to %s"):format(
-            S.rank, D.RankTitle(S.rank, ns.profile.faction), ns.Comma(total), ns.Comma(nextRank.total),
+        self.rankText:SetText(("Rank %d  |cffffffff%s|r"):format(S.rank, D.RankTitle(S.rank, ns.profile.faction)))
+        self.rankSub:SetText(("%s / %s rank points to %s"):format(ns.Comma(total), ns.Comma(nextRank.total),
             D.RankTitle(S.rank + 1, ns.profile.faction)))
         self.bar:SetMinMaxValues(0, nextRank.total - floor)
         self.bar:SetValue(total - floor)
     else
-        self.rankText:SetText("Rank 14  |cffffffffHigh Warlord|r - ladder complete")
+        self.rankText:SetText(("Rank 14  |cffffffff%s|r"):format(D.RankTitle(14, ns.profile.faction)))
+        self.rankSub:SetText("ladder complete")
         self.bar:SetMinMaxValues(0, 1); self.bar:SetValue(1)
     end
 
@@ -425,77 +450,117 @@ function U:Create()
         local point, _, relative, x, y = frame:GetPoint(1)
         ns.db.point = { point, relative, x, y }
     end)
-    f:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    f:SetBackdropColor(0.04, 0.04, 0.05, 0.94)
-    f:SetBackdropBorderColor(1, 0.49, 0.04, 0.9)
+    T.Apply(UnitFactionGroup and UnitFactionGroup("player"))
+    f:SetBackdrop(T.DIALOG_BACKDROP)
+    f:SetBackdropColor(1, 1, 1, 0.92)
+    local solid = f:CreateTexture(nil, "BACKGROUND")
+    solid:SetPoint("TOPLEFT", 11, -12)
+    solid:SetPoint("BOTTOMRIGHT", -12, 11)
+    solid:SetColorTexture(0.035, 0.025, 0.025, 0.78)
+    -- The header plate with the addon's name, as on every Blizzard dialog.
+    local plate = f:CreateTexture(nil, "OVERLAY")
+    plate:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
+    plate:SetSize(300, 64)
+    plate:SetPoint("TOP", 0, 12)
+    local plateText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    plateText:SetPoint("TOP", plate, "TOP", 0, -14)
+    plateText:SetText("Warpath")
+    -- Light in the faction's colour falls on the header from above...
+    local glow = f:CreateTexture(nil, "BORDER")
+    glow:SetPoint("TOPLEFT", 11, -12)
+    glow:SetPoint("TOPRIGHT", -12, -12)
+    glow:SetHeight(46)
+    T.Gradient(glow, "VERTICAL", T.accent[1], T.accent[2], T.accent[3], 0, 0.38)
+    -- ...and a gold hairline closes it.
+    local rule = f:CreateTexture(nil, "ARTWORK")
+    rule:SetPoint("TOPLEFT", 14, -58)
+    rule:SetPoint("TOPRIGHT", -14, -58)
+    rule:SetHeight(1)
+    rule:SetColorTexture(T.gold[1], T.gold[2], T.gold[3], 0.35)
+    -- The faction crest next to the rank.
+    local emblem = f:CreateTexture(nil, "ARTWORK")
+    emblem:SetSize(30, 30)
+    emblem:SetPoint("TOPLEFT", 18, -20)
+    emblem:SetTexture(T.crest)
+    emblem:SetTexCoord(0.02, 0.62, 0.02, 0.62)
     f:SetScript("OnShow", function() ns.db.shown = true; ns:ReadState(); U:Refresh() end)
     f:SetScript("OnHide", function() ns.db.shown = false end)
     tinsert(UISpecialFrames, "WarpathFrame")   -- Esc closes it
     self.frame = f
 
+    -- A 22 px square centred in the header band, 12 px from its edges.
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetSize(22, 22)
+    close:SetPoint("TOPRIGHT", -24, -24)
 
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 12, -10)
-    title:SetText("|cffff7d0aWarpath|r")
+    self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    self.rankText:SetPoint("TOPLEFT", 54, -20)
+    self.rankSub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    self.rankSub:SetPoint("TOPLEFT", 54, -40)
+    self.rankSub:SetPoint("RIGHT", -56, 0)
+    self.rankSub:SetJustifyH("LEFT")
+    self.rankSub:SetWordWrap(false)
 
+    -- The views, as a row of chips under the header.
     self.tabs = {}
-    local tabX = -30
+    local tabX = 18
     local function tab(view, label, width)
-        local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        button:SetSize(width, 20)
-        button:SetPoint("TOPRIGHT", tabX, -8)
-        button:SetText(label)
-        button:SetScript("OnClick", function() ns.db.view = view; self.scroll:SetVerticalScroll(0); U:Refresh() end)
-        self.tabs[view] = button
-        tabX = tabX - width - 2
+        local chip = T.Chip(f, label, width, function() ns.db.view = view; self.scroll:SetVerticalScroll(0); U:Refresh() end)
+        chip:SetPoint("TOPLEFT", tabX, -66)
+        self.tabs[view] = chip
+        tabX = tabX + width + 4
     end
-    for i = #D.bgs, 1, -1 do tab(D.bgs[i].key, D.bgs[i].tab, 50) end   -- right to left
+    tab("setup", "Setup", 60)
+    tab("route", "Route", 60)
+    tab("rep", "Reputation", 84)
     tab("week", "This week", 78)
-    tab("rep", "Rep", 44)
-    tab("route", "Route", 58)
-    tab("setup", "Setup", 58)
+    tabX = tabX + 12   -- the battlegrounds stand a little apart
+    for _, bg in ipairs(D.bgs) do tab(bg.key, bg.tab, 50) end
 
-    self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    self.rankText:SetPoint("TOPLEFT", 12, -34)
+    -- Where you stand: rank bar, level gate, purse, reputations, the next step.
+    local status = T.Well(f)
+    status:SetPoint("TOPLEFT", 16, -94)
+    status:SetPoint("TOPRIGHT", -16, -94)
+    status:SetHeight(96)
 
-    local bar = CreateFrame("StatusBar", nil, f)
-    bar:SetPoint("TOPLEFT", 12, -52)
-    bar:SetPoint("RIGHT", -12, 0)
+    local bar = CreateFrame("StatusBar", nil, status)
+    bar:SetPoint("TOPLEFT", 10, -10)
+    bar:SetPoint("RIGHT", -10, 0)
     bar:SetHeight(10)
     bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    bar:SetStatusBarColor(1, 0.49, 0.04)
+    bar:SetStatusBarColor(T.accent[1], T.accent[2], T.accent[3])
     local barBack = bar:CreateTexture(nil, "BACKGROUND")
-    barBack:SetAllPoints()
-    barBack:SetColorTexture(1, 1, 1, 0.1)
+    barBack:SetPoint("TOPLEFT", -1, 1)
+    barBack:SetPoint("BOTTOMRIGHT", 1, -1)
+    barBack:SetColorTexture(T.edge[1], T.edge[2], T.edge[3], 0.35)
     bar:EnableMouse(true)
     bar:SetScript("OnEnter", ladderTooltip)
     bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.bar = bar
 
     local function line(y, template)
-        local text = f:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-        text:SetPoint("TOPLEFT", 12, y)
-        text:SetPoint("RIGHT", -12, 0)
+        local text = status:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+        text:SetPoint("TOPLEFT", 10, y)
+        text:SetPoint("RIGHT", -10, 0)
         text:SetJustifyH("LEFT")
         text:SetWordWrap(false)
         return text
     end
-    self.capText = line(-66)
-    self.purse = line(-82)
-    self.repText = line(-97)
-    self.nextText = line(-113, "GameFontNormal")
+    self.capText = line(-27)
+    self.purse = line(-42)
+    self.repText = line(-57)
+    self.nextText = line(-74, "GameFontNormal")
+
+    -- The list sits in its own well.
+    local well = T.Well(f)
+    well:SetPoint("TOPLEFT", 16, -(TOP - 4))
+    well:SetPoint("BOTTOMRIGHT", -16, BOTTOM - 4)
 
     local scroll = CreateFrame("ScrollFrame", "WarpathScroll", f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -TOP)
-    scroll:SetPoint("BOTTOMRIGHT", -30, BOTTOM)
+    scroll:SetPoint("TOPLEFT", 22, -TOP)
+    scroll:SetPoint("BOTTOMRIGHT", -46, BOTTOM)
     local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(WIDTH - 40, 10)
+    content:SetSize(WIDTH - 68, 10)
     scroll:SetScrollChild(content)
     self.scroll, self.content = scroll, content
     ns.bgui:Create(content)
@@ -505,7 +570,7 @@ function U:Create()
     for i, label in ipairs({ "Try on: blue set", "Try on: epic set", "Try on: level 48" }) do
         local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         button:SetSize(128, 22)
-        if previous then button:SetPoint("LEFT", previous, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 10, 7) end
+        if previous then button:SetPoint("LEFT", previous, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 18, 18) end
         button:SetText(label)
         button:SetScript("OnClick", function()
             local set = D.sets[i]
@@ -518,7 +583,7 @@ function U:Create()
         previous = button
     end
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("BOTTOMRIGHT", -12, 12)
+    hint:SetPoint("BOTTOMRIGHT", -22, 23)
     hint:SetText("hover the bar for the rank ladder")
 
     self:ApplySettings()
@@ -781,7 +846,7 @@ function U:Refresh()
     if not (self.frame and self.frame:IsShown()) then return end
     self:RefreshHeader()
     local view = ns.db.view or "route"
-    for name, tab in pairs(self.tabs) do tab:SetEnabled(name ~= view) end
+    for name, tab in pairs(self.tabs) do tab:SetSelected(name == view) end
 
     local S = ns.state
     local currentPhase
