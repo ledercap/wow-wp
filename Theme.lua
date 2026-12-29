@@ -33,11 +33,43 @@ T.DIALOG_BACKDROP = {
     insets = { left = 11, right = 12, top = 12, bottom = 11 },
 }
 
-function T.Apply(faction)
-    if faction == "Alliance" then
-        T.accent = { 0.180, 0.420, 0.900 }
+T.HORDE_CREST = "Interface\\TargetingFrame\\UI-PVP-Horde"
+
+-- The colours follow the character's faction unless the crest in the header
+-- was clicked to wear the other side's (WarpathDB.faction; nil = the character's).
+function T.Faction()
+    local own = UnitFactionGroup and UnitFactionGroup("player")
+    local chosen = ns.db and ns.db.faction
+    return (chosen == "Alliance" or chosen == "Horde") and chosen or (own == "Alliance" and "Alliance" or "Horde")
+end
+
+-- Everything painted in the faction's colours registers here and is painted
+-- again when the side changes.
+T.painters = {}
+function T.Paint(fn)
+    T.painters[#T.painters + 1] = fn
+    fn()
+end
+
+function T.Apply()
+    if T.Faction() == "Alliance" then
+        T.accent = { 0.300, 0.560, 1.000 }
         T.crest = "Interface\\TargetingFrame\\UI-PVP-Alliance"
+    else
+        T.accent = { 0.850, 0.160, 0.110 }
+        T.crest = T.HORDE_CREST
     end
+    for _, paint in ipairs(T.painters) do paint() end
+end
+
+-- Wear a faction's colours: "Horde", "Alliance", or nil for the character's own.
+function T.SetFaction(faction)
+    local own = UnitFactionGroup and UnitFactionGroup("player")
+    if faction ~= "Alliance" and faction ~= "Horde" then faction = nil end
+    if faction == (own == "Alliance" and "Alliance" or "Horde") then faction = nil end
+    ns.db.faction = faction
+    T.Apply()
+    if ns.ui then ns.ui:Refresh() end
 end
 
 -- The rounded backdrop at a given edge thickness (16 = a panel, 10 = a chip).
@@ -99,7 +131,7 @@ function T.Chip(parent, label, width, onClick)
     b.glow = b:CreateTexture(nil, "ARTWORK")
     b.glow:SetPoint("TOPLEFT", 3, -3)
     b.glow:SetPoint("BOTTOMRIGHT", -3, 3)
-    T.Glow(b.glow, T.accent[1], T.accent[2], T.accent[3], 0.9)
+    T.Paint(function() T.Glow(b.glow, T.accent[1], T.accent[2], T.accent[3], 0.9) end)
     b.glow:Hide()
     local hover = b:CreateTexture(nil, "HIGHLIGHT")
     hover:SetPoint("TOPLEFT", 3, -3)

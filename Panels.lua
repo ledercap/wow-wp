@@ -259,7 +259,7 @@ function P:BuildAbout(f)
     local crest = p:CreateTexture(nil, "ARTWORK")
     crest:SetSize(34, 34)
     crest:SetPoint("TOPRIGHT", -18, -34)
-    crest:SetTexture(T.crest)
+    crest:SetTexture(T.HORDE_CREST)   -- the author's own colours, whichever side the window wears
     crest:SetTexCoord(0.02, 0.62, 0.02, 0.62)
 
     p.title = text("GameFontNormalLarge", ("Warpath |cff999999%s|r"):format(meta(addonName, "Version") or ""), 2)

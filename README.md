@@ -54,7 +54,7 @@ Gear route depth by class:
 
 ## Settings and About
 
-The gear at the top right opens Settings: background opacity, window size, the login reminder, hide in combat, lock in place, which view `/wp` opens on, and the clean-up buttons. The **i** beside it opens About: who made Warpath and the other addons by the same author, each with an address to copy.
+The gear at the top right opens Settings: background opacity, window size, the login reminder, hide in combat, lock in place, which view `/wp` opens on, and the clean-up buttons. The **i** beside it opens About: who made Warpath and the other addons by the same author, each with an address to copy. Clicking the faction crest in the header swaps the window between Horde red and Alliance blue; it starts on your character's side.
 
 ## Commands
 

@@ -2,7 +2,7 @@
 ## Title: Warpath
 ## Notes: PvP rank and gear guide: what to buy, in what order, at which rank, with caps tracking and battleground maps for your class and role.
 ## Author: Hadrian Maarlowe
-## Version: 0.5.0
+## Version: 0.5.1
 ## OptionalDeps: Baganator, Syndicator
 ## SavedVariablesPerCharacter: WarpathDB
 ## IconTexture: Interface\Icons\INV_BannerPVP_01
