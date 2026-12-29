@@ -17,6 +17,7 @@ local D = ns.data
 local DEFAULTS = {
     shown = false,
     scale = 1,
+    alpha = 0.92,   -- window background opacity
     greet = true,   -- one "next step" line at login
 }
 
@@ -695,7 +696,23 @@ events.UPDATE_FACTION = refresh
 events.MAJOR_FACTION_RENOWN_LEVEL_CHANGED = refresh
 events.PLAYER_PVP_RANK_CHANGED = refresh
 events.QUEST_LOG_UPDATE = refresh
-events.PLAYER_REGEN_ENABLED = refresh
+-- "Hide in combat" (Settings): the window steps out for the fight and comes back after.
+local hiddenForCombat
+events.PLAYER_REGEN_DISABLED = function()
+    local f = ns.ui.frame
+    if ns.db.combatHide and f and f:IsShown() then
+        hiddenForCombat = true
+        f:Hide()
+        ns.db.shown = true   -- still "open" as far as the next login is concerned
+    end
+end
+events.PLAYER_REGEN_ENABLED = function()
+    if hiddenForCombat then
+        hiddenForCombat = nil
+        if ns.ui.frame then ns.ui.frame:Show() end
+    end
+    ns:Refresh()
+end
 events.PLAYER_ENTERING_WORLD = function() ns:TrackMatch() end
 events.PVP_MATCH_COMPLETE = function() C_Timer.After(1, function() ns:MatchComplete() end) end
 events.UPDATE_BATTLEFIELD_SCORE = function() if ns.match and C_PvP.IsMatchComplete and C_PvP.IsMatchComplete() then ns:MatchComplete() end end

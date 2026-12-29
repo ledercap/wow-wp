@@ -444,7 +444,7 @@ function U:Create()
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStart", function(frame) if not ns.db.locked then frame:StartMoving() end end)
     f:SetScript("OnDragStop", function(frame)
         frame:StopMovingOrSizing()
         local point, _, relative, x, y = frame:GetPoint(1)
@@ -456,7 +456,7 @@ function U:Create()
     local solid = f:CreateTexture(nil, "BACKGROUND")
     solid:SetPoint("TOPLEFT", 11, -12)
     solid:SetPoint("BOTTOMRIGHT", -12, 11)
-    solid:SetColorTexture(0.035, 0.025, 0.025, 0.78)
+    self.solid = solid   -- coloured in ApplySettings, with the opacity setting
     -- The header plate with the addon's name, as on every Blizzard dialog.
     local plate = f:CreateTexture(nil, "OVERLAY")
     plate:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
@@ -492,12 +492,13 @@ function U:Create()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(22, 22)
     close:SetPoint("TOPRIGHT", -24, -24)
+    ns.panels:Buttons(f, close)   -- the gear (settings) and the "i" (about) beside it
 
     self.rankText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     self.rankText:SetPoint("TOPLEFT", 54, -20)
     self.rankSub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     self.rankSub:SetPoint("TOPLEFT", 54, -40)
-    self.rankSub:SetPoint("RIGHT", -56, 0)
+    self.rankSub:SetPoint("RIGHT", -116, 0)
     self.rankSub:SetJustifyH("LEFT")
     self.rankSub:SetWordWrap(false)
 
@@ -593,6 +594,9 @@ function U:ApplySettings()
     local f = self.frame
     if not f then return end
     f:SetScale(ns.db.scale or 1)
+    local alpha = ns.db.alpha or 0.92
+    f:SetBackdropColor(1, 1, 1, alpha)
+    self.solid:SetColorTexture(0.035, 0.025, 0.025, alpha * 0.85)
     f:ClearAllPoints()
     local p = ns.db.point
     if p then f:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else f:SetPoint("CENTER", 0, 20) end
@@ -601,7 +605,11 @@ end
 
 function U:Toggle()
     if not self.frame then return end
-    self.frame:SetShown(not self.frame:IsShown())
+    local show = not self.frame:IsShown()
+    -- Settings can pin the view /wp opens on; "last" leaves it where it was.
+    local open = ns.db.openOn
+    if show and open and open ~= "last" and ns.db.setupDone then ns.db.view = open end
+    self.frame:SetShown(show)
 end
 
 function U:Show(view)
@@ -810,29 +818,11 @@ function U:SetupEntries()
           sub = "Rank points, honor and marks against their caps, the weekly ledger, and your record per battleground. Works for every class and both factions.",
           status = GREEN .. "always on|r" })
 
-    head("OPTIONS", "Click a line to change it.")
-    add({ icon = "Interface\\Icons\\INV_Misc_Note_02", title = "Login reminder",
-          sub = "One chat line at login with your next step.",
-          status = ns.db.greet and (GREEN .. "on|r") or "|cff888888off|r",
-          onClick = function() ns.db.greet = not ns.db.greet; U:Refresh() end })
-    add({ icon = "Interface\\Icons\\INV_Misc_Spyglass_03", title = "Window size",
-          sub = "Click to step through 80% - 120%.",
-          status = ("%d%%"):format(math.floor((ns.db.scale or 1) * 100 + 0.5)),
-          onClick = function()
-              local scale = (ns.db.scale or 1) + 0.1
-              if scale > 1.21 then scale = 0.8 end
-              ns.db.scale = scale
-              U.frame:SetScale(scale)
-              U:Refresh()
-          end })
-    add({ icon = "Interface\\Icons\\INV_Misc_Note_01", title = "Clear my check-marks",
-          sub = "Forget every step you marked done with right-click. Items you own stay done.",
+    head("OPTIONS", "")
+    add({ icon = "Interface\\Buttons\\UI-OptionsButton", title = "Settings live under the gear",
+          sub = "Opacity, window size, the login reminder, what /wp opens on and the clean-up buttons: the gear at the top right. The i beside it says who made this.",
           status = "|cff888888click|r",
-          onClick = function() wipe(ns.db.done); ns:Print("check-marks cleared."); U:Refresh() end })
-    add({ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Clear map marker corrections",
-          sub = "Put every battleground marker back where Warpath shipped it (undoes /wp fix).",
-          status = "|cff888888click|r",
-          onClick = function() wipe(ns.db.fixes); ns:Print("marker corrections cleared."); U:Refresh() end })
+          onClick = function() ns.panels:Toggle("settings") end })
 
     head("READY", "")
     add({ icon = "Interface\\RaidFrame\\ReadyCheck-Ready", title = "Open my route", good = true,

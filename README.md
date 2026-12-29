@@ -52,6 +52,10 @@ Gear route depth by class:
 - **WSG / AB / DI / AV** - the battleground map with markers and routes, your
   record there, and notes for your role.
 
+## Settings and About
+
+The gear at the top right opens Settings: background opacity, window size, the login reminder, hide in combat, lock in place, which view `/wp` opens on, and the clean-up buttons. The **i** beside it opens About: who made Warpath and the other addons by the same author, each with an address to copy.
+
 ## Commands
 
 `/wp` toggle - `/wp setup` - `/wp role <key>` - `/wp route` - `/wp week` -
@@ -84,6 +88,7 @@ needs to change.
 ## Files
 
 `Theme.lua` the look (faction colours, dialog frame, wells, chips; shared with WoW AI) -
+`Panels.lua` the Settings (gear) and About (i) panels -
 `Data.lua` shared facts - `Route.lua` route builder - `Classes.lua` class
 kits - `Data_BG.lua`, `Data_BG_Roles.lua` battleground maps and notes -
 `Core.lua` character state, scoring, tracking, commands - `Battlegrounds.lua`
