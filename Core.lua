@@ -642,6 +642,42 @@ function ns:NextLine()
     return ("next: |cffffffff%s|r - %s"):format(step.name, r.text)
 end
 
+-- What the route would have you wearing at a given level: per slot, the piece
+-- with the highest level requirement you already meet and have not outleveled.
+-- Level only - rank, reputation and price are what the route itself is for.
+-- Slots the dressing room does not show are left out.
+local HIDDEN_SLOT = { Trinket = true, Ring = true, Neck = true, Consumable = true, Usable = true, Mount = true }
+local ARMOR_SLOT = { Head = true, Shoulder = true, Chest = true, Hands = true, Legs = true, Feet = true,
+    Wrist = true, Waist = true, Back = true, Tabard = true }
+-- Every kind of weapon competes for the one place in your hands; shields and
+-- held items for the other.
+local function wornIn(slot)
+    if ARMOR_SLOT[slot] then return slot end
+    local low = slot:lower()
+    -- Nothing to see in the dressing room, or several slots in one line.
+    if low:find("ammo") or low:find("quiver") or low:find("usable") or low:find("consumable") or low:find(" / ") then return nil end
+    if low:find("shield") or low:find("off") or low:find("held") then return "offhand" end
+    if low:find("ranged") or low:find("bow") or low:find("gun") or low:find("wand") or low:find("relic") or low:find("libram") or low:find("totem") or low:find("idol") then return "ranged" end
+    return "weapon"
+end
+function ns:WearableAt(level)
+    local best, order = {}, {}
+    for _, phase in ipairs(D.phases) do
+        for _, step in ipairs(phase.steps) do
+            if step.kind == "item" and step.id and step.slot and not HIDDEN_SLOT[step.slot]
+                and (step.level or 0) <= level and not (step.untilLevel and level >= step.untilLevel) then
+                local place = wornIn(step.slot)
+                local had = place and best[place]
+                if place and not had then order[#order + 1] = place end
+                if place and (not had or (step.level or 0) >= (had.level or 0)) then best[place] = step end
+            end
+        end
+    end
+    local ids = {}
+    for _, place in ipairs(order) do ids[#ids + 1] = best[place].id end
+    return ids
+end
+
 local frame = CreateFrame("Frame")
 local events = {}
 

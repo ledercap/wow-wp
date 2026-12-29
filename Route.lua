@@ -333,18 +333,10 @@ function D.Build(profile)
             why = "Warpath was written on the Horde side. On an Alliance character it shows the honor-vendor route (trinket, cloak, neck, your class set and its epic upgrades) with Alliance item IDs that are less checked than the Horde ones - opening the vendor corrects them. Reputation gear, the weekly reputation section and vendor map pins are Horde-only for now." })
     end
 
-    local early = {}
-    for _, step in ipairs(phases[1].steps) do
-        if step.kind == "item" and step.id
-            and step.slot ~= "Trinket" and step.slot ~= "Ring" and step.slot ~= "Neck" and step.slot ~= "Consumable" then
-            early[#early + 1] = step.id
-        end
-    end
     D.phases = phases
     D.sets = {
         { label = "Try on: blue set", ids = blueIDs },
         { label = "Try on: epic set", ids = epicIDs },
-        { label = "Try on: level 48", ids = early },
     }
     return phases
 end

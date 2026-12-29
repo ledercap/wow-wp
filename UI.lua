@@ -423,6 +423,8 @@ function U:RefreshHeader()
     end
     self.repText:SetText("Reputation: " .. table.concat(reps, "   "))
 
+    self.tryNow:SetText(("Try on: level %d"):format(S.level or 1))
+
     local step, r = ns:NextStep()
     if step then
         self.nextText:SetText(("|cff40ff40NEXT:|r |cffffffff%s|r - %s"):format(step.name, r.text))
@@ -588,23 +590,37 @@ function U:Create()
     self.scroll, self.content = scroll, content
     ns.bgui:Create(content)
 
-    -- The outfits change with the role, so read D.sets at click time.
+    -- Three outfits, in the order you get them: what the route has for your
+    -- level today, then the blue set, then the epic set. All read at click
+    -- time: the first follows your level, the other two your role.
     local previous
-    for i, label in ipairs({ "Try on: blue set", "Try on: epic set", "Try on: level 48" }) do
+    local function tryButton(label, tip, ids)
         local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         button:SetSize(128, 22)
         if previous then button:SetPoint("LEFT", previous, "RIGHT", 6, 0) else button:SetPoint("BOTTOMLEFT", 18, 18) end
         button:SetText(label)
         button:SetScript("OnClick", function()
-            local set = D.sets[i]
-            if set and #set.ids > 0 then
-                tryOnSet(set.ids)
+            local list = ids()
+            if list and #list > 0 then
+                tryOnSet(list)
             else
                 ns:Print("nothing to preview there for your class and role yet.")
             end
         end)
+        button:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self:GetText())
+            GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
         previous = button
+        return button
     end
+    self.tryNow = tryButton("Try on: my level", "The best piece on your route for each slot that your level lets you wear today. Changes as you level.",
+        function() return ns:WearableAt(ns.state.level or 1) end)
+    tryButton("Try on: blue set", "The level 55 honor set for your role.", function() return D.sets[1] and D.sets[1].ids end)
+    tryButton("Try on: epic set", "The level 60 epic upgrades for your role.", function() return D.sets[2] and D.sets[2].ids end)
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("BOTTOMRIGHT", -22, 23)
     hint:SetText("hover the bar for the rank ladder")
