@@ -15,7 +15,7 @@ ns.ui = U
 
 -- Inside the dialog border: the header band (crest, rank), a row of tab chips,
 -- the status well, the list well, then the try-on buttons.
-local WIDTH, HEIGHT, TOP, BOTTOM = 672, 660, 196, 48
+local WIDTH, HEIGHT, TOP, BOTTOM = 672, 676, 212, 48
 local PHASE_H, STEP_H = 54, 36
 local QUESTION_MARK = 134400
 
@@ -402,26 +402,40 @@ function U:RefreshHeader()
     if S.weekCap then capText = capText .. ("   -   season cap this week: Rank %d"):format(S.weekCap) end
     self.capText:SetText(capText)
 
-    local honor
-    if S.honor then
-        local hex = S.honor >= D.HONOR_CAP and "ffff5555" or (S.honor >= D.HONOR_CAP * 0.9 and "ffffd100" or "ffffffff")
-        honor = ("Honor |c%s%s|r / %s"):format(hex, ns.Comma(S.honor), ns.Comma(D.HONOR_CAP))
-    else
-        honor = "Honor |cffff5555?|r (open a PvP vendor, or /wp honor N)"
+    -- Meters: gold with room to spare, orange in the last tenth, red at the cap.
+    local function capColour(have, cap)
+        if have >= cap then return T.danger elseif have >= cap * 0.9 then return { 1, 0.55, 0.1 } end
+        return { 0.80, 0.62, 0.18 }
     end
-    local marks = {}
+    if S.honor then
+        self.honorMeter:Set(S.honor, D.HONOR_CAP, ("Honor  %s / %s"):format(ns.Comma(S.honor), ns.Comma(D.HONOR_CAP)), capColour(S.honor, D.HONOR_CAP))
+    else
+        self.honorMeter:Set(0, 1, "Honor ?  -  open a PvP vendor, or /wp honor N", T.edge)
+    end
     for _, key in ipairs(D.markOrder) do
         local have = S.marks[key] or 0
-        marks[#marks + 1] = ("%s |c%s%d|r/%d"):format(D.marks[key].short, have >= D.MARK_CAP and "ffff5555" or "ffffffff", have, D.MARK_CAP)
+        self.markMeters[key]:Set(have, D.MARK_CAP, ("%s  %d / %d"):format(D.marks[key].short, have, D.MARK_CAP), capColour(have, D.MARK_CAP))
     end
-    self.purse:SetText(honor .. "     Marks: " .. table.concat(marks, "  "))
-
-    local reps = {}
+    -- Reputation: how far through the current standing, in the game's own standing colours.
+    local FLOOR = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
     for _, key in ipairs(D.repOrder) do
-        local standing = S.rep[key] and S.rep[key].standing
-        reps[#reps + 1] = ("%s |cffffffff%s|r"):format(D.reps[key].short, standing and (D.STANDING[standing] or (standing < 4 and "Hostile" or "?")) or "-")
+        local rep = S.rep[key] or {}
+        local standing = rep.standing
+        local meter = self.repMeters[key]
+        if standing then
+            local floor, top = FLOOR[standing] or 0, rep.top or 0
+            local c = FACTION_BAR_COLORS and FACTION_BAR_COLORS[standing]
+            local colour = c and { c.r, c.g, c.b } or T.good
+            local span = top - floor
+            if standing >= 8 or span <= 0 then
+                meter:Set(1, 1, ("%s  %s"):format(D.reps[key].short, D.STANDING[standing] or "?"), colour)
+            else
+                meter:Set((rep.value or floor) - floor, span, ("%s  %s"):format(D.reps[key].short, D.STANDING[standing] or (standing < 4 and "Hostile" or "?")), colour)
+            end
+        else
+            meter:Set(0, 1, D.reps[key].short .. "  -", T.edge)
+        end
     end
-    self.repText:SetText("Reputation: " .. table.concat(reps, "   "))
 
     self.tryNow:SetText(("Try on: level %d"):format(S.level or 1))
 
@@ -507,8 +521,8 @@ function U:Create()
     crest:SetScript("OnEnter", crestTip)
     crest:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.crest = crest
-    f:SetScript("OnShow", function() ns.db.shown = true; ns:ReadState(); U:Refresh() end)
-    f:SetScript("OnHide", function() ns.db.shown = false end)
+    f:SetScript("OnShow", function() ns.db.shown = true; T.Sound("IG_CHARACTER_INFO_OPEN"); ns:ReadState(); U:Refresh() end)
+    f:SetScript("OnHide", function() ns.db.shown = false; T.Sound("IG_CHARACTER_INFO_CLOSE") end)
     tinsert(UISpecialFrames, "WarpathFrame")   -- Esc closes it
     self.frame = f
 
@@ -546,12 +560,12 @@ function U:Create()
     local status = T.Well(f)
     status:SetPoint("TOPLEFT", 16, -94)
     status:SetPoint("TOPRIGHT", -16, -94)
-    status:SetHeight(96)
+    status:SetHeight(112)
 
     local bar = CreateFrame("StatusBar", nil, status)
     bar:SetPoint("TOPLEFT", 10, -10)
     bar:SetPoint("RIGHT", -10, 0)
-    bar:SetHeight(10)
+    bar:SetHeight(12)
     bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     T.Paint(function() bar:SetStatusBarColor(T.accent[1], T.accent[2], T.accent[3]) end)
     local barBack = bar:CreateTexture(nil, "BACKGROUND")
@@ -571,10 +585,55 @@ function U:Create()
         text:SetWordWrap(false)
         return text
     end
-    self.capText = line(-27)
-    self.purse = line(-42)
-    self.repText = line(-57)
-    self.nextText = line(-74, "GameFontNormal")
+    self.capText = line(-28)
+
+    -- Purse and reputations as meters: honor, the four marks, then the four factions.
+    local inner, gap = WIDTH - 32 - 20, 6
+    local function meterRow(y, widths)
+        local out, x = {}, 10
+        for i, w in ipairs(widths) do
+            local m = T.Meter(status, 14)
+            m:SetPoint("TOPLEFT", x, y)
+            m:SetWidth(w)
+            out[i] = m
+            x = x + w + gap
+        end
+        return out
+    end
+    local markW = 96
+    local honorW = inner - #D.markOrder * (markW + gap)
+    local widths = { honorW }
+    for _ = 1, #D.markOrder do widths[#widths + 1] = markW end
+    local top = meterRow(-44, widths)
+    self.honorMeter, self.markMeters = top[1], {}
+    for i, key in ipairs(D.markOrder) do self.markMeters[key] = top[i + 1] end
+    local repW = (inner - (#D.repOrder - 1) * gap) / #D.repOrder
+    widths = {}
+    for _ = 1, #D.repOrder do widths[#widths + 1] = repW end
+    local reps = meterRow(-63, widths)
+    self.repMeters = {}
+    for i, key in ipairs(D.repOrder) do
+        self.repMeters[key] = reps[i]
+        -- Hover for the number; click for that faction's plan.
+        reps[i]:EnableMouse(true)
+        reps[i]:SetScript("OnEnter", function(m)
+            local rep = ns.state.rep[key] or {}
+            GameTooltip:SetOwner(m, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(D.reps[key].name or D.reps[key].short, T.gold[1], T.gold[2], T.gold[3])
+            if rep.standing and rep.value and rep.top then
+                GameTooltip:AddLine(("%s: %s to the next standing"):format(D.STANDING[rep.standing] or "?", ns.Comma(math.max(0, rep.top - rep.value))), 1, 1, 1)
+            end
+            GameTooltip:AddLine("Click for the plan to raise it.", 0.8, 0.8, 0.8)
+            GameTooltip:Show()
+        end)
+        reps[i]:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        reps[i]:SetScript("OnMouseUp", function()
+            T.Sound("IG_CHARACTER_INFO_TAB")
+            ns.db.repView = key
+            U:Show("rep")
+        end)
+    end
+    self.nextText = line(-88, "GameFontNormal")
 
     -- The list sits in its own well.
     local well = T.Well(f)

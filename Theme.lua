@@ -140,7 +140,7 @@ function T.Chip(parent, label, width, onClick)
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(label)
-    b:SetScript("OnClick", onClick)
+    b:SetScript("OnClick", function(...) T.Sound("IG_CHARACTER_INFO_TAB"); onClick(...) end)
     function b:SetSelected(on)
         self.selected = on and true or false
         self.glow:SetShown(self.selected)
@@ -154,4 +154,39 @@ function T.Chip(parent, label, width, onClick)
     end
     b:SetSelected(false)
     return b
+end
+
+-- A meter: a small bar with its reading written inside it.
+-- meter:Set(value, max, text, colour) - colour is a { r, g, b }.
+function T.Meter(parent, height)
+    local m = CreateFrame("StatusBar", nil, parent)
+    m:SetHeight(height or 14)
+    m:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    m:SetMinMaxValues(0, 1)
+    local edge = m:CreateTexture(nil, "BACKGROUND", nil, -2)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(T.edge[1], T.edge[2], T.edge[3], 0.55)
+    local back = m:CreateTexture(nil, "BACKGROUND", nil, -1)
+    back:SetAllPoints()
+    back:SetColorTexture(0.05, 0.04, 0.04, 0.9)
+    m.text = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    m.text:SetPoint("LEFT", 5, 0)
+    m.text:SetPoint("RIGHT", -5, 0)
+    m.text:SetJustifyH("CENTER")
+    m.text:SetWordWrap(false)
+    function m:Set(value, max, text, colour)
+        max = (max and max > 0) and max or 1
+        self:SetMinMaxValues(0, max)
+        self:SetValue(math.max(0, math.min(value or 0, max)))
+        self:SetStatusBarColor(colour[1], colour[2], colour[3], 0.85)
+        self.text:SetText(text or "")
+    end
+    return m
+end
+
+-- The click of a tab and the swish of a window, where the client has them.
+function T.Sound(name)
+    local id = SOUNDKIT and SOUNDKIT[name]
+    if id and PlaySound then pcall(PlaySound, id) end
 end

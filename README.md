@@ -1,11 +1,41 @@
 # Warpath
 
-A PvP rank and gear guide for **World of Warcraft: Forever** (interface 16001).
-It tells you what to buy, in what order and at which rank, tracks everything
-against its cap, and gives each battleground a tab with a map, routes and
-notes for your role.
+<p align="center">
+  <img src="docs/warpath.jpg" alt="The Warpath window in Orgrimmar, in Horde colours: rank and rank points in the header, tab chips, the status block and the This week view with caps and what to queue next" width="720">
+</p>
 
-Data is for PvP season 1 (client 1.60.1, researched late December 2026).
+**Stop guessing what to queue.** Warpath is a PvP rank and gear guide for
+**World of Warcraft: Forever** that knows your rank, your purse and your
+reputations, and tells you the next thing to do about them.
+
+- **One line that matters.** "NEXT: turn in mark quests before you ding 50."
+  Always on screen, always current.
+- **Never waste a cap.** Honor, the four marks and your rank ceiling are meters
+  that go orange near the cap and red at it, and the This week tab says exactly
+  when a win would overflow.
+- **A gear route, not a wiki.** Every piece in buy order, by level bracket, with
+  what it costs and what still blocks it. Hover for the tooltip, click to try
+  it on, right-click to tick it off.
+- **Try on your future.** Three buttons: what your level can wear today, the
+  blue honor set, the epic set.
+- **Reputation plans with maps.** For each faction your gear needs: how far to
+  go, a numbered plan, every source ranked by reputation per hour, and maps of
+  the best route inside the battleground and the turn-in loop in Orgrimmar.
+- **A tab per battleground.** Map, markers, opening routes and notes written
+  for your role, plus your own record there: wins, honor and rank points per
+  match and per hour.
+- **Looks like it belongs.** Blizzard's dialog frame in Horde red or Alliance
+  blue (click the crest to swap), adjustable opacity and size, hides in combat
+  if you want it to.
+
+No setup beyond picking your role. `/wp` opens it.
+
+Data is for PvP season 1 (client 1.60.1, interface 16001, researched late
+December 2026). Numbers nobody has confirmed are flagged as unverified in
+game.
+
+Also by Hadrian Maarlowe: [WoW AI](https://github.com/ledercap/wow-ai) - talk
+to Claude from inside the game.
 
 ## Install
 
