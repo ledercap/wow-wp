@@ -457,6 +457,7 @@ function U:Create()
     end
     for i = #D.bgs, 1, -1 do tab(D.bgs[i].key, D.bgs[i].tab, 50) end   -- right to left
     tab("week", "This week", 78)
+    tab("rep", "Rep", 44)
     tab("route", "Route", 58)
     tab("setup", "Setup", 58)
 
@@ -801,8 +802,25 @@ function U:Refresh()
     end
 
     local bg = ns.bgui:ByKey(view)
-    ns.bgui.frame:SetShown(bg ~= nil)
-    if bg then
+    -- The Rep tab borrows the battleground canvas for its own maps.
+    local repMap = view == "rep" and ns.rep:MapObject(ns.rep:Selected()) or nil
+    ns.bgui.frame:SetShown(bg ~= nil or repMap ~= nil)
+    if view == "rep" then
+        if repMap then
+            ns.bgui.frame:ClearAllPoints()
+            ns.bgui.frame:SetPoint("TOPLEFT", 4, -4)
+            ns.bgui.frame:SetWidth(width - 8)
+            y = ns.bgui:Draw(repMap) + 10
+        end
+        for _, entry in ipairs(ns.rep:Entries()) do
+            if entry.phase then
+                y = y + 6
+                fillPhase(place(PHASE_H), entry.phase, false)
+            else
+                fillInfo(place(INFO_H), entry)
+            end
+        end
+    elseif bg then
         -- Map + record on top, then the routes and notes as ordinary rows.
         ns.bgui.frame:ClearAllPoints()
         ns.bgui.frame:SetPoint("TOPLEFT", 4, -4)

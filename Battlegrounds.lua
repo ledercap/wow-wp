@@ -26,6 +26,8 @@ local KIND = {
     choke = { 1.00, 0.50, 0.00, 8 },    -- choke point / position to hold
     boss  = { 0.80, 0.35, 1.00, 9 },    -- NPC objective
     start = { 0.60, 0.60, 0.60, 7 },
+    npc   = { 0.40, 1.00, 0.85, 10 },   -- a vendor or quest giver (Rep tab maps)
+    step  = { 1.00, 0.82, 0.00, 9 },    -- a stop on a loop
 }
 B.KIND = KIND
 
@@ -44,6 +46,12 @@ local function mapName(id)
 end
 
 function B:MapID(bg)
+    -- The Rep tab's maps: a battleground's own map, or a world zone known by ID.
+    if bg.mapOf then
+        local base = self:ByKey(bg.mapOf)
+        return base and self:MapID(base) or nil
+    end
+    if bg.fixedMap then return bg.mapID end
     local maps = ns.db.maps
     if maps[bg.key] then return maps[bg.key] end
     if bg.mapID and mapName(bg.mapID) == bg.name then
@@ -72,7 +80,8 @@ end
 
 -- Marker position, honouring in-game corrections.
 function B:Point(bg, id)
-    local fix = ns.db.fixes[bg.key] and ns.db.fixes[bg.key][id]
+    local fixes = ns.db.fixes[bg.mapOf or bg.key]   -- a Rep map over a battleground shares its corrections
+    local fix = fixes and fixes[id]
     if fix then return fix[1], fix[2] end
     for _, p in ipairs(bg.points) do
         if p.id == id then return p.x, p.y end
@@ -258,7 +267,7 @@ function B:Draw(bg)
     end
     for i = count + 1, #self.markers do self.markers[i]:Hide() end
 
-    self.stats:SetText(self:StatsText(bg))
+    self.stats:SetText(bg.statsText or self:StatsText(bg))
     self.frame:SetHeight(math.max(H, self.stats:GetStringHeight() or 0) + 4)
     self:UpdateDot()
     return self.frame:GetHeight()
@@ -267,7 +276,13 @@ end
 -- Your own arrow on the map while you are inside this battleground.
 function B:UpdateDot()
     local dot = self.dot
-    if not (self.frame and self.frame:IsVisible() and self.mapID and ns.currentBG == (self.bg and self.bg.key)) then
+    local bg = self.bg
+    local here = bg and ns.currentBG and ns.currentBG == (bg.mapOf or bg.key)
+    if bg and bg.fixedMap then   -- a world zone: show the arrow while you stand in it
+        local okMap, id = pcall(C_Map.GetBestMapForUnit, "player")
+        here = okMap and id == bg.mapID
+    end
+    if not (self.frame and self.frame:IsVisible() and self.mapID and here) then
         if dot then dot:Hide() end
         return
     end
@@ -300,7 +315,7 @@ end
 -- Your record in one battleground
 -- ---------------------------------------------------------------------
 function B:Record(key, since)
-    local r = { games = 0, wins = 0, honor = 0, rp = 0, seconds = 0, timed = 0, kb = 0, deaths = 0, hk = 0, scored = 0 }
+    local r = { games = 0, wins = 0, honor = 0, rp = 0, seconds = 0, timed = 0, kb = 0, deaths = 0, hk = 0, scored = 0, rep = 0, repGames = 0 }
     for _, m in ipairs(ns.db.matches) do
         if m.bg == key and (not since or m.t >= since) then
             r.games = r.games + 1
@@ -308,6 +323,7 @@ function B:Record(key, since)
             r.honor = r.honor + (m.honor or 0)
             r.rp = r.rp + (m.rp or 0)
             if m.dur and m.dur > 0 then r.seconds, r.timed = r.seconds + m.dur, r.timed + 1 end
+            if m.rep then r.rep, r.repGames = r.rep + m.rep, r.repGames + 1 end
             if m.kb then
                 r.scored = r.scored + 1
                 r.kb, r.deaths, r.hk = r.kb + m.kb, r.deaths + (m.deaths or 0), r.hk + (m.hk or 0)
@@ -332,6 +348,9 @@ function B:StatsText(bg)
         line(("Played |cffffffff%d|r  won |cffffffff%d|r (%d%%)"):format(all.games, all.wins, math.floor(all.wins / all.games * 100)))
         line(("This week: %d played, %d won"):format(week.games, week.wins))
         line(("Per match: |cffffffff%s|r honor, |cffffffff%d|r rank pts"):format(ns.Comma(all.honor / all.games), math.floor(all.rp / all.games)))
+        if all.repGames > 0 then
+            line(("Per match: |cffffffff%s|r %s reputation"):format(ns.Comma(all.rep / all.repGames), D.reps[bg.key].short))
+        end
         if all.timed > 0 then
             local hours = all.seconds / 3600
             local share = all.timed / all.games   -- only timed matches count toward hourly rates

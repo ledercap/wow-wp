@@ -232,6 +232,14 @@ function ns:ReadState()
         local standing, value, top = readReputation(rep.faction)
         S.rep[key] = { standing = standing, value = value, top = top }
     end
+    -- Reputations with a guide of their own (Data_Rep.lua) that are not battleground factions.
+    for key, guide in pairs(D.repGuides or {}) do
+        if not D.reps[key] and guide.faction then
+            local f = guide.faction
+            local standing, value, top = readReputation(type(f) == "table" and (f[ns.profile.faction] or f.Horde) or f)
+            S.rep[key] = { standing = standing, value = value, top = top }
+        end
+    end
     S.rankTotal = (D.ranks[S.rank] and D.ranks[S.rank].total or 0) + (S.rankInto or 0)
     S.levelCap = D.LevelRankCap(S.level)
     local DT = C_DateAndTime
@@ -285,7 +293,8 @@ function ns:TrackMatch()
             end
             ns.currentBG = key
             if key then ns.bgui:LearnCurrentMap(key) end
-            self.match = { bg = key, t = time(), rp = S.rankTotal, honor = S.honor, marks = key and S.marks[key] }
+            self.match = { bg = key, t = time(), rp = S.rankTotal, honor = S.honor, marks = key and S.marks[key],
+                           rep = key and S.rep[key] and S.rep[key].value }
         end
     elseif self.match then
         local match = self.match
@@ -297,13 +306,16 @@ function ns:TrackMatch()
             local rp = math.max(0, (S.rankTotal or 0) - (match.rp or S.rankTotal or 0))
             local honor = (S.honor and match.honor) and math.max(0, S.honor - match.honor) or match.scoreHonor or 0
             local marks = (match.bg and match.marks) and ((S.marks[match.bg] or 0) - match.marks) or 0
+            -- Reputation the match itself paid (turn-ins happen outside it): feeds the Rep tab's plan.
+            local repNow = match.bg and S.rep[match.bg] and S.rep[match.bg].value
+            local rep = (match.rep and repNow) and math.max(0, repNow - match.rep) or nil
             local win = match.win
             if win == nil then win = rp >= 100 or marks >= 3 end   -- the scoreboard never said: infer from the payout
             st.games, st.rp, st.honor = st.games + 1, st.rp + rp, st.honor + honor
             week.games = week.games + 1
             if win then week.wins = week.wins + 1 end
             table.insert(ns.db.matches, {
-                bg = match.bg, t = match.t, win = win, rp = rp, honor = honor,
+                bg = match.bg, t = match.t, win = win, rp = rp, honor = honor, rep = rep,
                 dur = match.dur or (time() - match.t),
                 kb = match.kb, deaths = match.deaths, hk = match.hk,
             })
@@ -783,6 +795,11 @@ commands.role = function(key)
     ns:Print("roles for your class: " .. table.concat(keys, ", "))
 end
 commands.week = function() ns.ui:Show("week") end
+-- /wp rep, or /wp rep ab to open one reputation's plan and map.
+commands.rep = function(key)
+    if key and D.repGuides[key] then ns.db.repView = key end
+    ns.ui:Show("rep")
+end
 commands.route = function() ns.ui:Show("route") end
 commands.caps = function()
     ns:ReadState()
@@ -808,7 +825,7 @@ commands.status = function()
         tostring(ns.db.honorCurrency or "not learned"), S.rankKnown and "ok" or "NOT readable"))
 end
 commands.help = function()
-    ns:Print("commands: |cffff7d0a/wp|r toggle - setup - role KEY - route - week - wsg - ab - di - av - caps - next - vendors - status - here - fix MARKER - honor N - scale N - greet - bagbar - reset")
+    ns:Print("commands: |cffff7d0a/wp|r toggle - setup - role KEY - route - week - rep - wsg - ab - di - av - caps - next - vendors - status - here - fix MARKER - honor N - scale N - greet - bagbar - reset")
     ns:Print("rows: hover = tooltip, click = try on, shift-click = link in chat, right-click = mark done")
 end
 

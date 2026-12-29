@@ -35,6 +35,14 @@ Gear route depth by class:
 ## Tabs
 
 - **Setup** - role choice and options.
+- **Rep** - every reputation your gear route asks for, closest first: where you
+  stand, what it still unlocks, a numbered plan from here (marks you can hand in
+  today, one-time quests, how many matches and hours), every way to earn it
+  ranked by reputation per hour, and maps you can switch between - the route to
+  run inside the battleground for the most reputation, the Orgrimmar turn-in
+  loop, and the quartermaster. Blizzard publishes no reputation rates, so the
+  match figures start from player reports and are replaced by your own after
+  three logged matches. `/wp rep`, or `/wp rep ab` for one faction.
 - **Route** - the whole gear plan by level bracket. Hover a row for the item
   tooltip and why it is there; click to try it on; shift-click to link;
   right-click to mark it done.
@@ -82,6 +90,16 @@ map canvas and records - `UI.lua` the window.
 
 Optional: with Baganator installed, your battleground marks are added to its
 currency bar.
+
+## Adding a reputation
+
+The Rep tab is data-driven. One `D.RegisterRep({ ... })` call in `Data_Rep.lua`
+adds a reputation: its sources (`methods`), what its quartermaster sells
+(`rewards`), and its maps and routes (`maps`, on a battleground's map or any
+world zone by map ID). The file's header documents every field. A route step
+points at it with `rep = { "<key>", standing }` and the tab picks up the goal,
+the tracking and the plan by itself - so a world faction needed for a
+best-in-slot piece is one table, no code.
 
 ## Credits
 
